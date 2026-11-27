@@ -15,7 +15,7 @@
     "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
-  "observability": { "enabled": true }
-  // To serve on your own domain, add for example:
-  // "routes": [{ "pattern": "sing.example.com", "custom_domain": true }]
+  "observability": { "enabled": true },
+  // Served at sing.kennystetler.com (Cloudflare creates the DNS record on deploy).
+  "routes": [{ "pattern": "sing.kennystetler.com", "custom_domain": true }]
 }
