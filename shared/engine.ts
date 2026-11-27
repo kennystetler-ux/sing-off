@@ -4,7 +4,7 @@
 import { CARD_INDEX, CARDS } from "./deck";
 import { LINES, fill, type LineKey } from "./captions";
 import {
-  DEFAULT_SETTINGS, HATS, PLAYER_COLORS, SETTING_LIMITS, TEAM_PRESETS, WORD_COLORS,
+  DEFAULT_SETTINGS, HATS, PLAYER_COLORS, SETTING_LIMITS, SHOWDOWN_RATES, TEAM_PRESETS, WORD_COLORS,
   type Action, type Award, type Card, type GameState, type GameView, type Player, type Round,
   type Settings, type Space, type TeamId,
 } from "./types";
@@ -142,8 +142,10 @@ function cleanName(raw: string, max = 16): string {
 
 export function buildBoard(s: GameState): Space[] {
   const n = s.settings.boardLength;
-  const pvp = Math.round(n * 0.1);
-  const tvp = Math.round(n * 0.1);
+  // Rooms saved before this setting existed have no value: treat them as "few".
+  const rate = SHOWDOWN_RATES[s.settings.showdowns] ?? SHOWDOWN_RATES.few;
+  const pvp = Math.round(n * rate);
+  const tvp = Math.round(n * rate);
   const cat = Math.round(n * 0.2);
   const word = n - pvp - tvp - cat;
   const spaces: Space[] = [];
@@ -534,6 +536,7 @@ export function reduce(prev: GameState, action: Action, now: number): Result {
         judge: n.judge === "vip" || n.judge === "captain" ? n.judge : cur.judge,
         logTitles: n.logTitles === "off" || n.logTitles === "optional" ? n.logTitles : cur.logTitles,
         announcerAudio: typeof n.announcerAudio === "boolean" ? n.announcerAudio : cur.announcerAudio,
+        showdowns: n.showdowns && n.showdowns in SHOWDOWN_RATES ? n.showdowns : cur.showdowns ?? "few",
         packs: Array.isArray(n.packs)
           ? [...new Set(n.packs.filter((p) => typeof p === "string" && allCards(s).some((c) => c.pack === p)))]
           : cur.packs,

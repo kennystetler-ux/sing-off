@@ -109,9 +109,19 @@ describe("lobby", () => {
     expect(s.board[finaleIndex(s)].type).toBe("finale");
     expect(s.board).toHaveLength(36 + 2);
     const count = (t: string) => s.board.filter((b) => b.type === t).length;
-    expect(count("pvp")).toBe(4);
-    expect(count("tvp")).toBe(4);
+    expect(count("pvp")).toBe(2);
+    expect(count("tvp")).toBe(2);
     expect(count("category")).toBe(7);
+  });
+  it("lets the VIP choose how many 1 v 1 and ALL v 1 spaces there are", () => {
+    const count = (s: GameState, t: string) => s.board.filter((b) => b.type === t).length;
+    const lots = act(act(lobby(), { type: "settings", playerId: "A1", settings: { showdowns: "lots" } }), { type: "start", playerId: "A1" });
+    expect([count(lots, "pvp"), count(lots, "tvp")]).toEqual([4, 4]);
+    const none = act(act(lobby(), { type: "settings", playerId: "A1", settings: { showdowns: "none" } }), { type: "start", playerId: "A1" });
+    expect([count(none, "pvp"), count(none, "tvp")]).toEqual([0, 0]);
+    expect(none.board).toHaveLength(36 + 2);
+    const bogus = act(lobby(), { type: "settings", playerId: "A1", settings: { showdowns: "tons" as never } });
+    expect(bogus.settings.showdowns).toBe("few");
   });
 });
 

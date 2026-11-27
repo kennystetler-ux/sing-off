@@ -39,7 +39,7 @@ npm test          # 30 rule tests
 npm run dev       # builds the screens, starts the Worker at http://localhost:8787
 ```
 
-Open `http://localhost:8787/host` for the TV and `http://localhost:8787` on phones (use your computer's LAN address on real phones). `npm run sim` plays a full game with bot phones against the running server and checks about 25 behaviors.
+Open `http://localhost:8787/host` for the TV and `http://localhost:8787` on phones (use your computer's LAN address on real phones). To play-test alone, run `npm run bots -- 5` in a second terminal while `npm run dev` is running: it creates a room, prints the TV and phone links, and fills the room with 5 bots once you join. `npm run sim` plays a full game with bot phones against the running server and checks about 25 behaviors.
 
 ## Deploy to Cloudflare
 

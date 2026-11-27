@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import "./common/style.css";
 import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
 import { Avatar } from "./common/Avatar";
-import { Die, TimerRing, teamMembers, wordColor, clockNow } from "./common/ui";
+import { Die, TimerRing, teamMembers, wordColor, clockNow, verb } from "./common/ui";
 import { sfx, unlockAudio, announce } from "./common/sound";
 import { PACKS } from "../../shared/deck";
 import type { GameView, TeamId } from "../../shared/types";
@@ -185,8 +185,11 @@ function TeamCard({ s, t, active, right }: { s: GameView; t: TeamId; active: boo
       </div>
       <div className="faces grow" style={{ justifyContent: right ? "flex-start" : "flex-end" }}>
         {teamMembers(s, t).map((p) => (
-          <Avatar key={p.id} color={p.color} hat={p.hat} size={34} dim={!p.connected}
-            singing={s.phase === "judge" && s.round?.pendingPlayerId === p.id} />
+          <span key={p.id} className="face" title={team.captainId === p.id ? `${p.name} (captain)` : p.name}>
+            <Avatar color={p.color} hat={p.hat} size={34} dim={!p.connected}
+              singing={s.phase === "judge" && s.round?.pendingPlayerId === p.id} />
+            {team.captainId === p.id && <span className="captain-crown" aria-label="Captain">👑</span>}
+          </span>
         ))}
       </div>
     </div>
@@ -238,7 +241,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
         </>
       );
     case "initiativeResult":
-      return <h1 className="headline chunky pop">{teamName(s.control!)} goes first!</h1>;
+      return <h1 className="headline chunky pop">{teamName(s.control!)} {verb(teamName(s.control!), "goes", "go")} first!</h1>;
     case "turn":
       return (
         <>
@@ -261,6 +264,11 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
         <>
           <div className="kicker">{title}</div>
           <h1 className="headline chunky">{r?.kind === "pvp" ? "Captains, pick your singer!" : `${teamName(other(r!.startedBy))}, pick one singer!`}</h1>
+          <p className="sub">
+            {r?.kind === "pvp"
+              ? "One singer per team. Only those two may sing this round. No helping!"
+              : `All of ${teamName(r!.startedBy)} ${verb(teamName(r!.startedBy), "sings", "sing")} together. ${teamName(other(r!.startedBy))} sends one brave player to face them alone.`}
+          </p>
           <div className="row" style={{ gap: "6vw", marginTop: "2vw" }}>
             {([0, 1] as TeamId[]).map((t) => {
               const picked = r!.singers[t];
@@ -281,8 +289,9 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
     case "reveal":
       return (
         <>
+          <ShowdownBanner s={s} />
           <PromptCard s={s} />
-          <p className="sub">{teamName(r!.startedBy)} sings first. Get ready...</p>
+          <p className="sub">{teamName(r!.startedBy)} {verb(teamName(r!.startedBy), "sings", "sing")} first. Get ready...</p>
           <div className="chunky" style={{ fontSize: "5vw" }}>{Math.max(1, Math.ceil(((s.phaseEndsAt ?? now) - now) / 1000))}</div>
         </>
       );
@@ -292,6 +301,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
       const singer = r!.singers[r!.turn];
       return (
         <>
+          <ShowdownBanner s={s} />
           <PromptCard s={s} small />
           <div className="row" style={{ gap: "3vw", marginTop: "1.5vw" }}>
             <TimerRing seconds={secs} total={s.settings.singSeconds} size="12vw" />
@@ -299,16 +309,16 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
               <div className="kicker" style={{ color: s.teams[r!.turn].color }}>{teamName(r!.turn)}</div>
               {s.phase === "sing" ? (
                 <h2 className="headline chunky" style={{ fontSize: "3.4vw" }}>
-                  {singer ? `${nameOf(singer)}, sing!` : "Start singing!"}
+                  {singer ? `${nameOf(singer)}, find a song!` : "Find a song!"}
                 </h2>
               ) : (
                 <>
                   <div className="row">
                     <Avatar color={s.players[r!.pendingPlayerId ?? ""]?.color ?? "#fff"} hat={s.players[r!.pendingPlayerId ?? ""]?.hat ?? "none"} size={90} singing />
-                    <h2 className="headline chunky" style={{ fontSize: "3vw" }}>{nameOf(r!.pendingPlayerId)} is singing!</h2>
+                    <h2 className="headline chunky" style={{ fontSize: "3vw" }}>{teamName(r!.turn)} {verb(teamName(r!.turn), "has", "have")} a song!</h2>
                   </div>
                   <div className="sub">
-                    {teamName(other(r!.turn))} judges.
+                    Sing it! {teamName(other(r!.turn))}: accept or nope?
                     {r!.judgeDeadline ? ` Auto-accept in ${Math.ceil(Math.max(0, r!.judgeDeadline - now) / 1000)}...` : ""}
                   </div>
                 </>
@@ -324,7 +334,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
       return (
         <>
           <div className="kicker">{res.reason === "stumped" ? "Stumped!" : res.reason === "speedFailed" ? "Out of time!" : "So close!"}</div>
-          <h1 className="headline chunky pop">{teamName(res.winner)} wins the round!</h1>
+          <h1 className="headline chunky pop">{teamName(res.winner)} {verb(teamName(res.winner), "wins", "win")} the round!</h1>
           <p className="sub">{r!.songs.length} song{r!.songs.length === 1 ? "" : "s"} this round. {teamName(res.winner)} takes the die.</p>
         </>
       );
@@ -334,8 +344,8 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
         <>
           <div className="spotlight" />
           <div className="kicker">Grand Finale</div>
-          <h1 className="headline chunky pop">{teamName(r!.finale!.team)} is one step from glory!</h1>
-          <p className="sub">{teamName(other(r!.finale!.team))} is choosing their word...</p>
+          <h1 className="headline chunky pop">{teamName(r!.finale!.team)} {verb(teamName(r!.finale!.team), "is", "are")} one step from glory!</h1>
+          <p className="sub">{teamName(other(r!.finale!.team))} {verb(teamName(other(r!.finale!.team)), "is", "are")} choosing their word...</p>
         </>
       );
     case "speed":
@@ -370,7 +380,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
           <div className="spotlight" />
           <div className="kicker">Encore! Encore!</div>
           <h1 className="headline chunky pop" style={{ color: s.winner !== null ? s.teams[s.winner].color : undefined }}>
-            {s.winner !== null ? `${teamName(s.winner)} win!` : "Game over"}
+            {s.winner !== null ? `${teamName(s.winner)} ${verb(teamName(s.winner), "wins", "win")}!` : "Game over"}
           </h1>
           <div className="awards">
             {(s.awards ?? []).map((a, i) => {
@@ -394,6 +404,38 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
 }
 
 const other = (t: TeamId): TeamId => (t === 0 ? 1 : 0);
+
+/** Reminds everyone who may sing on a 1 v 1 or ALL v 1 space. */
+function ShowdownBanner({ s }: { s: GameView }) {
+  const r = s.round;
+  if (!r || (r.kind !== "pvp" && r.kind !== "tvp")) return null;
+  const name = (id: string | null) => (id ? s.players[id]?.name ?? "?" : "?");
+  const face = (id: string | null) => {
+    const p = id ? s.players[id] : null;
+    return p ? <Avatar color={p.color} hat={p.hat} size={44} /> : null;
+  };
+  if (r.kind === "pvp") {
+    return (
+      <div className="showdown-banner pop">
+        <b>1 v 1</b>
+        {face(r.singers[0])}<span style={{ color: s.teams[0].color }}>{name(r.singers[0])}</span>
+        <span className="muted">vs</span>
+        {face(r.singers[1])}<span style={{ color: s.teams[1].color }}>{name(r.singers[1])}</span>
+        <span className="muted">· only they may sing</span>
+      </div>
+    );
+  }
+  const team = r.startedBy;
+  const solo = r.singers[other(team)];
+  return (
+    <div className="showdown-banner pop">
+      <b>ALL v 1</b>
+      <span style={{ color: s.teams[team].color }}>All of {s.teams[team].name}</span>
+      <span className="muted">vs</span>
+      {face(solo)}<span style={{ color: s.teams[other(team)].color }}>{name(solo)}</span>
+    </div>
+  );
+}
 
 function SidePanel({ s }: { s: GameView }) {
   const r = s.round;

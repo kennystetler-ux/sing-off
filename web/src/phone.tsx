@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./common/style.css";
 import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
 import { Avatar } from "./common/Avatar";
-import { Die, teamMembers, wordColor, clockNow } from "./common/ui";
+import { Die, teamMembers, wordColor, clockNow, verb } from "./common/ui";
 import { canCaptain, canJudge, isVip } from "../../shared/engine";
 import { PACKS } from "../../shared/deck";
 import { REACTIONS, isRoomCode, type ClientAction } from "../../shared/protocol";
@@ -336,6 +336,14 @@ function VipLobby({ s, you, act }: { s: GameView; you: string; act: (a: ClientAc
             <Stepper label="Board length" value={st.boardLength} k="boardLength" act={act} />
             <Stepper label="Auto-accept after" value={st.autoAcceptSeconds} k="autoAcceptSeconds" act={act} suffix="s" />
             <Stepper label="Team size difference" value={st.maxTeamDiff} k="maxTeamDiff" act={act} />
+            <span>1 v 1 & ALL v 1 spaces</span>
+            <span className="chips">
+              {(["none", "few", "lots"] as const).map((v) => (
+                <button key={v} className={`chip${(st.showdowns ?? "few") === v ? " on" : ""}`} onClick={() => act({ type: "settings", settings: { showdowns: v } })}>
+                  {v === "none" ? "None" : v === "few" ? "A few" : "Lots"}
+                </button>
+              ))}
+            </span>
             <span>Judge</span>
             <span className="chips">
               <button className={`chip${st.judge === "captain" ? " on" : ""}`} onClick={() => act({ type: "settings", settings: { judge: "captain" } })}>Captains</button>
@@ -381,6 +389,7 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
   useTicker(timed, 200);
   const now = clockNow(s, room.now());
   const teamName = (t: TeamId) => s.teams[t].name;
+  const teamTurn = (t: TeamId) => possessive(s.teams[t].name);
   const nameOf = (id: string | null) => (id ? s.players[id]?.name ?? "?" : "");
   const Waiting = ({ text }: { text: string }) => <div className="panel card center"><p style={{ fontWeight: 900, fontSize: 20 }}>{text}</p></div>;
 
@@ -407,7 +416,7 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
       );
     }
     case "initiativeResult":
-      return <Waiting text={`${teamName(s.control!)} goes first!`} />;
+      return <Waiting text={`${teamName(s.control!)} ${verb(teamName(s.control!), "goes", "go")} first!`} />;
     case "turn": {
       const t = s.control!;
       if (t === myTeam && canCaptain(s, you, t)) {
@@ -418,7 +427,7 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
           </div>
         );
       }
-      return <Waiting text={t === myTeam ? `Your captain ${nameOf(s.teams[t].captainId)} is rolling...` : `${teamName(t)} is rolling...`} />;
+      return <Waiting text={t === myTeam ? `Your captain ${nameOf(s.teams[t].captainId)} is rolling...` : `${teamName(t)} ${verb(teamName(t), "is", "are")} rolling...`} />;
     }
     case "moving":
       return (
@@ -451,7 +460,7 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
       return (
         <>
           <Prompt s={s} />
-          <Waiting text={r!.startedBy === myTeam ? "Get ready! Your team sings first." : `${teamName(r!.startedBy)} sings first. Start thinking!`} />
+          <Waiting text={r!.startedBy === myTeam ? "Get ready! Your team sings first." : `${teamName(r!.startedBy)} ${verb(teamName(r!.startedBy), "sings", "sing")} first. Start thinking!`} />
         </>
       );
     case "sing": {
@@ -464,15 +473,15 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
           <div className={`phone-timer${secs <= 10 ? " low" : ""}`}>{Math.ceil(secs)}</div>
           {myTurn ? (
             singer && singer !== you ? (
-              <Waiting text={`Only ${nameOf(singer)} can sing this one. Cheer them on (silently)!`} />
+              <Waiting text={`Only ${nameOf(singer)} can sing this one. No helping!`} />
             ) : (
               <>
-                <button className="btn pink huge pulse" onClick={() => act({ type: "singing" })}>🎤 WE'RE SINGING!</button>
-                <p className="center muted" style={{ fontWeight: 800, margin: 0 }}>Tap as soon as someone starts. At least {s.settings.minWords} words, with the tune.</p>
+                <button className="btn pink huge pulse" onClick={() => act({ type: "singing" })}>🎤 GOT ONE!</button>
+                <p className="center muted" style={{ fontWeight: 800, margin: 0 }}>Stops the clock. Then sing it for {teamName(other(r!.turn))}: at least {s.settings.minWords} words, with the tune.</p>
               </>
             )
           ) : (
-            <Waiting text={canJudge(s, you, r!.turn) ? "Listen closely. You'll judge their song!" : `${teamName(r!.turn)} is thinking...`} />
+            <Waiting text={canJudge(s, you, r!.turn) ? `${teamTurn(r!.turn)} turn. Listen up: you'll judge their song!` : `${teamTurn(r!.turn)} turn. Think of your next song!`} />
           )}
         </>
       );
@@ -486,7 +495,7 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
             <div className="panel card stack center">
               <div className="row" style={{ justifyContent: "center" }}>
                 <Avatar color={s.players[r!.pendingPlayerId ?? ""]?.color ?? "#fff"} hat={s.players[r!.pendingPlayerId ?? ""]?.hat ?? "none"} size={64} singing />
-                <h2 className="chunky" style={{ margin: 0 }}>{nameOf(r!.pendingPlayerId)} is singing</h2>
+                <h2 className="chunky" style={{ margin: 0 }}>{teamName(r!.turn)} {verb(teamName(r!.turn), "has", "have")} a song!</h2>
               </div>
               <p style={{ margin: 0, fontWeight: 800 }}>Did they sing {s.settings.minWords}+ words, with the tune, including the {r!.prompt?.isCategory ? "category" : "word"}? Be generous: you're next!</p>
               <div className="row" style={{ alignItems: "stretch" }}>
@@ -496,7 +505,7 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
               {r!.judgeDeadline && <p className="muted" style={{ margin: 0, fontWeight: 800 }}>Auto-accepts in {Math.ceil(Math.max(0, r!.judgeDeadline - now) / 1000)}s</p>}
             </div>
           ) : (
-            <Waiting text={r!.turn === myTeam ? "Keep singing! The judges are listening..." : `${nameOf(r!.pendingPlayerId)} is singing. Your captain is judging.`} />
+            <Waiting text={r!.turn === myTeam ? `Sing it! Waiting on ${teamName(other(r!.turn))} to confirm your song...` : `${teamName(r!.turn)} ${verb(teamName(r!.turn), "has", "have")} a song. Your captain is judging.`} />
           )}
         </>
       );
@@ -507,7 +516,7 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
       return (
         <div className="panel card stack center">
           <div style={{ fontSize: 64 }}>{won ? "🎉" : "😬"}</div>
-          <h2 className="chunky">{won ? "Your team wins the round!" : `${teamName(res.winner)} wins the round`}</h2>
+          <h2 className="chunky">{won ? "Your team wins the round!" : `${teamName(res.winner)} ${verb(teamName(res.winner), "wins", "win")} the round`}</h2>
         </div>
       );
     }
@@ -566,7 +575,7 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
       return (
         <div className="panel card stack center">
           <div style={{ fontSize: 64 }}>{won ? "🏆" : "👏"}</div>
-          <h2 className="chunky">{s.winner !== null ? (won ? "You win!" : `${teamName(s.winner)} win!`) : "Game over"}</h2>
+          <h2 className="chunky">{s.winner !== null ? (won ? "You win!" : `${teamName(s.winner)} ${verb(teamName(s.winner), "wins", "win")}!`) : "Game over"}</h2>
           {(s.awards ?? []).filter((a) => a.playerId).map((a, i) => (
             <p key={i} style={{ margin: 0, fontWeight: 800 }}><b style={{ color: "var(--yellow)" }}>{a.title}:</b> {nameOf(a.playerId)}, {a.blurb}</p>
           ))}
@@ -578,6 +587,10 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
       return null;
   }
 }
+
+const other = (t: TeamId): TeamId => (t === 0 ? 1 : 0);
+/** "The Belters" -> "The Belters'", "Team Rocket" -> "Team Rocket's". */
+const possessive = (name: string) => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
 
 function Prompt({ s }: { s: GameView }) {
   const p = s.round?.prompt;

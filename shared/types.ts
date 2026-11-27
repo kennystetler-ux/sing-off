@@ -59,7 +59,13 @@ export interface Settings {
   maxTeamDiff: number;
   packs: string[];
   announcerAudio: boolean;
+  /** How many 1 v 1 and ALL v 1 spaces the board has. */
+  showdowns: Showdowns;
 }
+
+export type Showdowns = "none" | "few" | "lots";
+/** Share of the board for each of 1 v 1 and ALL v 1 (36 spaces: none 0, few 2, lots 4 each). */
+export const SHOWDOWN_RATES: Record<Showdowns, number> = { none: 0, few: 0.05, lots: 0.1 };
 
 export const DEFAULT_SETTINGS: Settings = {
   minWords: 8,
@@ -74,6 +80,7 @@ export const DEFAULT_SETTINGS: Settings = {
   maxTeamDiff: 1,
   packs: ["general"],
   announcerAudio: false,
+  showdowns: "few",
 };
 
 export const SETTING_LIMITS = {

@@ -31,6 +31,9 @@ export function TimerRing({ seconds, total, size = "14vw" }: { seconds: number; 
   );
 }
 
+/** Team names are usually plural ("The Crooners sing"), but not always ("Team Rocket sings"). */
+export const verb = (teamName: string, one: string, many: string) => (/s$/i.test(teamName.trim()) ? many : one);
+
 export const teamMembers = (s: GameView, t: TeamId): Player[] =>
   Object.values(s.players).filter((p) => p.team === t).sort((a, b) => a.joinedAt - b.joinedAt);
 
