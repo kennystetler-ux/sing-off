@@ -1,0 +1,40 @@
+import type { GameView, Player, TeamId } from "../../../shared/types";
+import { WORD_COLORS } from "../../../shared/types";
+
+const PIPS: Record<number, number[]> = {
+  1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8],
+};
+
+export function Die({ value, size, rolling = false }: { value: number | null; size: string; rolling?: boolean }) {
+  const pips = value ? PIPS[value] : [];
+  return (
+    <span className={`die${rolling ? " rolling" : ""}`} style={{ fontSize: size }} key={rolling ? `r${value}` : undefined}>
+      {Array.from({ length: 9 }, (_, i) => (pips.includes(i) ? <i key={i} /> : <span key={i} />))}
+    </span>
+  );
+}
+
+export function TimerRing({ seconds, total, size = "14vw" }: { seconds: number; total: number; size?: string }) {
+  const frac = total > 0 ? Math.max(0, Math.min(1, seconds / total)) : 0;
+  const r = 44;
+  const c = 2 * Math.PI * r;
+  const low = seconds <= 10;
+  return (
+    <div className={`timer${low ? " low" : ""}`} style={{ width: size, height: size }}>
+      <svg viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r={r} fill="#2d1d5c" stroke="#1a1033" strokeWidth="12" />
+        <circle cx="50" cy="50" r={r} fill="none" stroke={low ? "#ff4757" : "#ffd43b"} strokeWidth="8"
+          strokeDasharray={c} strokeDashoffset={c * (1 - frac)} strokeLinecap="round" />
+      </svg>
+      <div className="num">{Math.ceil(seconds)}</div>
+    </div>
+  );
+}
+
+export const teamMembers = (s: GameView, t: TeamId): Player[] =>
+  Object.values(s.players).filter((p) => p.team === t).sort((a, b) => a.joinedAt - b.joinedAt);
+
+export const wordColor = (i: number | null | undefined) => (i === null || i === undefined ? "#ffffff" : WORD_COLORS[i].hex);
+
+/** Time to use for countdowns: frozen at the pause moment while paused. */
+export const clockNow = (s: GameView, now: number) => (s.paused ? s.paused.at : now);

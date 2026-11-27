@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sing-off",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  // The built web app (phone controller at /, TV screen at /host).
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*", "/ws/*"]
+  },
+  // One Durable Object per game room, addressed by its room code.
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "observability": { "enabled": true }
+  // To serve on your own domain, add for example:
+  // "routes": [{ "pattern": "sing.example.com", "custom_domain": true }]
+}

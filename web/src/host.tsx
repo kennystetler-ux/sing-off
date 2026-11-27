@@ -1,0 +1,516 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import QRCode from "qrcode";
+import "./common/style.css";
+import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
+import { Avatar } from "./common/Avatar";
+import { Die, TimerRing, teamMembers, wordColor, clockNow } from "./common/ui";
+import { sfx, unlockAudio, announce } from "./common/sound";
+import { PACKS } from "../../shared/deck";
+import type { GameView, TeamId } from "../../shared/types";
+
+function HostApp() {
+  const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get("room") ?? sessionStorage.getItem("hostRoom"));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [audioOn, setAudioOn] = useState(false);
+
+  const create = async () => {
+    unlockAudio();
+    setAudioOn(true);
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch("/api/rooms", { method: "POST" });
+      const data = (await res.json()) as { code?: string; error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Couldn't create a room.");
+      sessionStorage.setItem("hostRoom", data.code!);
+      history.replaceState(null, "", `/host?room=${data.code}`);
+      setCode(data.code!);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!code) {
+    return (
+      <div className="start-screen">
+        <div className="stack" style={{ alignItems: "center" }}>
+          <h1 className="logo chunky" style={{ fontSize: "9vw" }}>Sing<span>-Off!</span></h1>
+          <p className="sub">The team singing game. Phones are the controllers; this screen is the stage.</p>
+          <button className="btn pink" style={{ fontSize: "2.4vw", padding: "1.2vw 3vw" }} onClick={create} disabled={busy}>
+            {busy ? "Opening the stage..." : "Host a game"}
+          </button>
+          {err && <p style={{ color: "var(--red)", fontWeight: 900 }}>{err}</p>}
+        </div>
+      </div>
+    );
+  }
+  return <Stage code={code} audioOn={audioOn} onAudio={() => { unlockAudio(); setAudioOn(true); }} onReset={() => { sessionStorage.removeItem("hostRoom"); history.replaceState(null, "", "/host"); setCode(null); }} />;
+}
+
+function Stage({ code, audioOn, onAudio, onReset }: { code: string; audioOn: boolean; onAudio: () => void; onReset: () => void }) {
+  const params = useMemo(() => ({ role: "host" }), []);
+  const room = useRoom(code, params);
+  const s = room.state;
+  useWakeLock(true);
+  useCues(room, audioOn);
+
+  if (room.status === "gone" || (room.fatal && !s)) {
+    return (
+      <div className="start-screen">
+        <div className="stack" style={{ alignItems: "center" }}>
+          <h1 className="headline chunky">That room has closed.</h1>
+          <button className="btn pink" onClick={onReset}>Host a new game</button>
+        </div>
+      </div>
+    );
+  }
+  if (!s) return <div className="start-screen"><h1 className="headline chunky pulse">Connecting...</h1></div>;
+
+  return (
+    <div className="host" onClick={audioOn ? undefined : onAudio}>
+      {s.phase === "lobby" ? <Lobby s={s} code={code} /> : <Game s={s} room={room} code={code} />}
+      <div className="reactions">
+        {room.reactions.map((r) => (
+          <div key={r.id} className="reaction" style={{ left: `${r.x}%` }}>
+            {r.emoji}
+            <small style={{ color: r.color }}>{r.name}</small>
+          </div>
+        ))}
+      </div>
+      {!audioOn && <div className="conn">Click anywhere on this screen to turn on sound.</div>}
+      {room.status !== "open" && <div className="conn">Reconnecting...</div>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ lobby
+
+function Lobby({ s, code }: { s: GameView; code: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const joinUrl = `${location.origin}/?code=${code}`;
+  useEffect(() => {
+    if (canvas.current) QRCode.toCanvas(canvas.current, joinUrl, { width: 220, margin: 1, color: { dark: "#1a1033", light: "#ffffff" } });
+  }, [joinUrl]);
+  const packs = s.settings.packs.map((p) => PACKS.find((x) => x.id === p)?.name ?? "Custom").join(", ");
+  return (
+    <>
+      <div className="host-top">
+        <div />
+        <h1 className="logo chunky">Sing<span>-Off!</span></h1>
+        <div />
+      </div>
+      <div className="lobby">
+        <div className="panel join-card">
+          <div className="kicker">Grab your phone and go to</div>
+          <div className="url">{location.host}</div>
+          <div className="kicker">and enter the room code</div>
+          <h2 className="code chunky">{code}</h2>
+          <canvas ref={canvas} />
+          <div className="muted" style={{ fontSize: "1.2vw", fontWeight: 800 }}>or scan to join</div>
+        </div>
+        <div className="stack" style={{ minHeight: 0 }}>
+          <div className="teams-cols">
+            {([0, 1] as TeamId[]).map((t) => (
+              <div key={t} className="panel team-col" style={{ borderTop: `1vw solid ${s.teams[t].color}` }}>
+                <h2 className="chunky">{s.teams[t].name}</h2>
+                {teamMembers(s, t).length === 0 && <div className="muted" style={{ fontSize: "1.4vw", fontWeight: 800 }}>Waiting for singers...</div>}
+                {teamMembers(s, t).map((p) => (
+                  <div key={p.id} className={`member${p.connected ? "" : " offline"}`}>
+                    <Avatar color={p.color} hat={p.hat} size={52} />
+                    <span>{p.name}</span>
+                    {s.teams[t].captainId === p.id && <span className="tag">CAPTAIN</span>}
+                    {s.vipId === p.id && <span className="tag vip">VIP</span>}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="panel" style={{ padding: "1vw 1.4vw", fontSize: "1.3vw", fontWeight: 800 }}>
+            <span className="muted">Rules: </span>sing at least <b>{s.settings.minWords} words</b> with the tune,{" "}
+            <b>{s.settings.singSeconds} seconds</b> to start a song. Packs: <b>{packs}</b>
+            {s.customCardCount > 0 && <> (+{s.customCardCount} custom cards)</>}.
+          </div>
+        </div>
+      </div>
+      <CaptionBar text={s.vipId ? `${s.players[s.vipId]?.name ?? "The VIP"} is the VIP and starts the show from their phone.` : s.caption} />
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ game
+
+function Game({ s, room, code }: { s: GameView; room: RoomConn; code: string }) {
+  const r = s.round;
+  const timed = ["sing", "judge", "speed", "speedConfirm", "reveal"].includes(s.phase);
+  useTicker(timed, 100);
+  const active: TeamId | null = r && ["sing", "judge", "speed", "speedConfirm"].includes(s.phase) ? r.turn : s.control;
+  return (
+    <>
+      <div className="host-top">
+        <TeamCard s={s} t={0} active={active === 0} />
+        <div className="room-chip">Join at {location.host}<br /><b>{code}</b></div>
+        <TeamCard s={s} t={1} active={active === 1} right />
+      </div>
+      <div className="stage">
+        <div className="panel stage-main">
+          <StageMain s={s} now={clockNow(s, room.now())} />
+          {s.paused && <div className="overlay"><h1 className="headline chunky">Paused</h1></div>}
+        </div>
+        <div className="panel stage-side">
+          <SidePanel s={s} />
+        </div>
+      </div>
+      <div className="stack" style={{ gap: "0.8vw" }}>
+        <Board s={s} />
+        <CaptionBar text={s.caption} />
+      </div>
+    </>
+  );
+}
+
+function TeamCard({ s, t, active, right }: { s: GameView; t: TeamId; active: boolean; right?: boolean }) {
+  const team = s.teams[t];
+  const total = s.board.length - 1;
+  return (
+    <div className={`panel team-card${right ? " right" : ""}${active ? " active" : ""}`} style={{ background: `linear-gradient(${right ? 270 : 90}deg, ${team.color}55, var(--panel) 60%)` }}>
+      <div style={{ minWidth: 0 }}>
+        <h2 className="chunky">{team.name}</h2>
+        <div className="score">
+          {team.position >= total ? "In the Grand Finale!" : `Space ${team.position} of ${total}`} · {s.stats.teams[t].roundsWon} rounds won
+        </div>
+      </div>
+      <div className="faces grow" style={{ justifyContent: right ? "flex-start" : "flex-end" }}>
+        {teamMembers(s, t).map((p) => (
+          <Avatar key={p.id} color={p.color} hat={p.hat} size={34} dim={!p.connected}
+            singing={s.phase === "judge" && s.round?.pendingPlayerId === p.id} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CaptionBar({ text }: { text: string }) {
+  return (
+    <div className="panel caption-bar">
+      <span className="mic">🎙️</span>
+      <span key={text} className="pop">{text}</span>
+    </div>
+  );
+}
+
+function PromptCard({ s, small = false }: { s: GameView; small?: boolean }) {
+  const p = s.round?.prompt;
+  if (!p) return null;
+  const bg = wordColor(p.color);
+  return (
+    <div className="pop">
+      <div className="kicker">{p.isCategory ? "Category" : "Sing a song with the word"}</div>
+      <div className={`color-band chunky ${p.isCategory ? "big-cat" : "big-word"}`}
+        style={{ background: bg, color: "#1a1033", textShadow: "none", fontSize: small ? "5vw" : undefined }}>
+        {p.text}
+      </div>
+    </div>
+  );
+}
+
+function StageMain({ s, now }: { s: GameView; now: number }) {
+  const r = s.round;
+  const teamName = (t: TeamId) => s.teams[t].name;
+  const nameOf = (id: string | null) => (id ? s.players[id]?.name ?? "?" : "");
+  switch (s.phase) {
+    case "initiative":
+      return (
+        <>
+          <div className="kicker">Who sings first?</div>
+          <h1 className="headline chunky">Captains, roll the die!</h1>
+          <div className="row" style={{ gap: "6vw", marginTop: "2vw" }}>
+            {([0, 1] as TeamId[]).map((t) => (
+              <div key={t} className="stack" style={{ alignItems: "center" }}>
+                <Die value={s.initiative[t]} size="9vw" rolling={s.initiative[t] !== null} />
+                <div className="sub" style={{ color: s.teams[t].color }}>{teamName(t)}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      );
+    case "initiativeResult":
+      return <h1 className="headline chunky pop">{teamName(s.control!)} goes first!</h1>;
+    case "turn":
+      return (
+        <>
+          <div className="kicker">{teamName(s.control!)}</div>
+          <h1 className="headline chunky">Roll the die!</h1>
+          <div className="pulse" style={{ marginTop: "2vw" }}><Die value={6} size="10vw" /></div>
+          <p className="sub">Captain {nameOf(s.teams[s.control!].captainId)} has it.</p>
+        </>
+      );
+    case "moving":
+      return (
+        <>
+          <Die value={s.lastRoll?.value ?? 1} size="12vw" rolling />
+          <h1 className="headline chunky pop" style={{ marginTop: "2vw" }}>{teamName(s.lastRoll!.team)} rolled a {s.lastRoll?.value}!</h1>
+        </>
+      );
+    case "pickSingers": {
+      const title = r?.kind === "pvp" ? "Player vs. Player" : "Team vs. Player";
+      return (
+        <>
+          <div className="kicker">{title}</div>
+          <h1 className="headline chunky">{r?.kind === "pvp" ? "Captains, pick your singer!" : `${teamName(other(r!.startedBy))}, pick one singer!`}</h1>
+          <div className="row" style={{ gap: "6vw", marginTop: "2vw" }}>
+            {([0, 1] as TeamId[]).map((t) => {
+              const picked = r!.singers[t];
+              const needs = r!.needsPick.includes(t);
+              const whole = !needs && !picked;
+              return (
+                <div key={t} className="stack" style={{ alignItems: "center" }}>
+                  {picked ? <Avatar color={s.players[picked]?.color ?? "#fff"} hat={s.players[picked]?.hat ?? "none"} size={130} /> : <div style={{ fontSize: "7vw" }}>{whole ? "👥" : "❔"}</div>}
+                  <div className="sub" style={{ color: s.teams[t].color }}>{teamName(t)}</div>
+                  <div className="sub">{picked ? nameOf(picked) : whole ? "Whole team" : "Choosing..."}</div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      );
+    }
+    case "reveal":
+      return (
+        <>
+          <PromptCard s={s} />
+          <p className="sub">{teamName(r!.startedBy)} sings first. Get ready...</p>
+          <div className="chunky" style={{ fontSize: "5vw" }}>{Math.max(1, Math.ceil(((s.phaseEndsAt ?? now) - now) / 1000))}</div>
+        </>
+      );
+    case "sing":
+    case "judge": {
+      const secs = secondsLeft(now, r!.deadline, r!.frozenMs);
+      const singer = r!.singers[r!.turn];
+      return (
+        <>
+          <PromptCard s={s} small />
+          <div className="row" style={{ gap: "3vw", marginTop: "1.5vw" }}>
+            <TimerRing seconds={secs} total={s.settings.singSeconds} size="12vw" />
+            <div className="stack" style={{ alignItems: "flex-start", textAlign: "left" }}>
+              <div className="kicker" style={{ color: s.teams[r!.turn].color }}>{teamName(r!.turn)}</div>
+              {s.phase === "sing" ? (
+                <h2 className="headline chunky" style={{ fontSize: "3.4vw" }}>
+                  {singer ? `${nameOf(singer)}, sing!` : "Start singing!"}
+                </h2>
+              ) : (
+                <>
+                  <div className="row">
+                    <Avatar color={s.players[r!.pendingPlayerId ?? ""]?.color ?? "#fff"} hat={s.players[r!.pendingPlayerId ?? ""]?.hat ?? "none"} size={90} singing />
+                    <h2 className="headline chunky" style={{ fontSize: "3vw" }}>{nameOf(r!.pendingPlayerId)} is singing!</h2>
+                  </div>
+                  <div className="sub">
+                    {teamName(other(r!.turn))} judges.
+                    {r!.judgeDeadline ? ` Auto-accept in ${Math.ceil(Math.max(0, r!.judgeDeadline - now) / 1000)}...` : ""}
+                  </div>
+                </>
+              )}
+              <div className="sub" style={{ fontSize: "1.4vw" }}>At least {s.settings.minWords} words, with the tune.</div>
+            </div>
+          </div>
+        </>
+      );
+    }
+    case "roundOver": {
+      const res = r!.result!;
+      return (
+        <>
+          <div className="kicker">{res.reason === "stumped" ? "Stumped!" : res.reason === "speedFailed" ? "Out of time!" : "So close!"}</div>
+          <h1 className="headline chunky pop">{teamName(res.winner)} wins the round!</h1>
+          <p className="sub">{r!.songs.length} song{r!.songs.length === 1 ? "" : "s"} this round. {teamName(res.winner)} takes the die.</p>
+        </>
+      );
+    }
+    case "finalePick":
+      return (
+        <>
+          <div className="spotlight" />
+          <div className="kicker">Grand Finale</div>
+          <h1 className="headline chunky pop">{teamName(r!.finale!.team)} is one step from glory!</h1>
+          <p className="sub">{teamName(other(r!.finale!.team))} is choosing their word...</p>
+        </>
+      );
+    case "speed":
+    case "speedConfirm": {
+      const secs = secondsLeft(now, r!.deadline, r!.frozenMs);
+      return (
+        <>
+          <div className="spotlight" />
+          <div className="row" style={{ gap: "2vw" }}>
+            <TimerRing seconds={secs} total={s.settings.speedSeconds} size="10vw" />
+            <div style={{ textAlign: "left" }}>
+              <div className="kicker">Speed round · {s.settings.finaleWords} words each, all different songs</div>
+              <h1 className="headline chunky" style={{ fontSize: "3.2vw" }}>
+                {s.phase === "speed" ? `${teamName(r!.finale!.team)}, sing them all!` : `${teamName(other(r!.finale!.team))}, any objections?`}
+              </h1>
+            </div>
+          </div>
+          <ul className="checklist">
+            {r!.finale!.items.map((it, i) => (
+              <li key={i} className={it.checked ? "done" : ""}>
+                <span className="box">{it.checked ? "✓" : ""}</span>
+                <span>{it.isCategory ? `Category: ${it.label}` : it.label}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+    }
+    case "gameOver":
+      return (
+        <>
+          <div className="spotlight" />
+          <div className="kicker">Encore! Encore!</div>
+          <h1 className="headline chunky pop" style={{ color: s.winner !== null ? s.teams[s.winner].color : undefined }}>
+            {s.winner !== null ? `${teamName(s.winner)} win!` : "Game over"}
+          </h1>
+          <div className="awards">
+            {(s.awards ?? []).map((a, i) => {
+              const p = a.playerId ? s.players[a.playerId] : null;
+              return (
+                <div key={i} className="panel award pop" style={{ animationDelay: `${0.3 + i * 0.4}s` }}>
+                  <h3 className="chunky">{a.title}</h3>
+                  {p ? <Avatar color={p.color} hat={p.hat} size={80} /> : <div style={{ fontSize: "4vw" }}>🏆</div>}
+                  <div style={{ fontSize: "1.6vw", fontWeight: 900 }}>{p ? p.name : a.team !== null ? teamName(a.team) : ""}</div>
+                  <p>{a.blurb}</p>
+                </div>
+              );
+            })}
+          </div>
+          <p className="sub" style={{ marginTop: "1.5vw" }}>The VIP can start a new game from their phone.</p>
+        </>
+      );
+    default:
+      return null;
+  }
+}
+
+const other = (t: TeamId): TeamId => (t === 0 ? 1 : 0);
+
+function SidePanel({ s }: { s: GameView }) {
+  const r = s.round;
+  return (
+    <>
+      <h3 className="chunky">This round</h3>
+      {!r || r.songs.length === 0 ? (
+        <div className="muted" style={{ fontWeight: 800, fontSize: "1.1vw" }}>Songs sung this round show up here.</div>
+      ) : (
+        <ul className="songs">
+          {r.songs.slice(-9).map((song, i) => (
+            <li key={i}>
+              <span className="dot" style={{ background: s.teams[song.team].color }} />
+              <span className="grow" style={{ fontWeight: 800 }}>{song.title ?? (song.playerId ? `${s.players[song.playerId]?.name ?? "?"}'s song` : "A song")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grow" />
+      <div className="muted" style={{ fontSize: "1vw", fontWeight: 800 }}>
+        {s.settings.minWords}+ words · {s.settings.singSeconds}s clock · Card {s.cardsUsed}
+      </div>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ board
+
+function Board({ s }: { s: GameView }) {
+  const n = s.board.length;
+  const rows = 3;
+  const cols = Math.ceil(n / rows);
+  const shown = useSteppedPositions(s);
+  const cells: (number | null)[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let c = 0; c < cols; c++) {
+      const idx = row * cols + (row % 2 === 0 ? c : cols - 1 - c);
+      cells.push(idx < n ? idx : null);
+    }
+  }
+  return (
+    <div className="panel board" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+      {cells.map((idx, k) => {
+        if (idx === null) return <div key={k} />;
+        const sp = s.board[idx];
+        const label = sp.type === "start" ? "START" : sp.type === "finale" ? "GRAND FINALE" : sp.type === "category" ? "CAT" : sp.type === "pvp" ? "1 v 1" : sp.type === "tvp" ? "ALL v 1" : "";
+        return (
+          <div key={k} className={`tile ${sp.type}`} style={sp.type === "word" ? { background: wordColor(sp.color) } : undefined}>
+            {label}
+            {([0, 1] as TeamId[]).map((t) =>
+              shown[t] === idx ? <span key={t} className={`token t${t} hop`} style={{ background: s.teams[t].color }} /> : null,
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Walks each token one space at a time toward its real position. */
+function useSteppedPositions(s: GameView): [number, number] {
+  const [shown, setShown] = useState<[number, number]>([s.teams[0].position, s.teams[1].position]);
+  const target0 = s.teams[0].position;
+  const target1 = s.teams[1].position;
+  useEffect(() => {
+    const t = setInterval(() => {
+      setShown(([a, b]) => {
+        if (a === target0 && b === target1) return [a, b];
+        const na = a === target0 ? a : a + Math.sign(target0 - a);
+        const nb = b === target1 ? b : b + Math.sign(target1 - b);
+        sfx.step();
+        return [na, nb];
+      });
+    }, 300);
+    return () => clearInterval(t);
+  }, [target0, target1]);
+  return shown;
+}
+
+// ------------------------------------------------------------------ sound cues
+
+function useCues(room: RoomConn, audioOn: boolean) {
+  const s = room.state;
+  const prev = useRef<GameView | null>(null);
+  const lastSecond = useRef<number | null>(null);
+  useTicker(audioOn && !!s && (s.phase === "sing" || s.phase === "speed"), 200);
+
+  useEffect(() => {
+    const p = prev.current;
+    prev.current = s;
+    if (!s || !p || !audioOn) return;
+    if (Object.keys(s.players).length > Object.keys(p.players).length) sfx.join();
+    if (s.phase !== p.phase) {
+      if (s.phase === "moving") sfx.roll();
+      if (s.phase === "reveal") sfx.reveal();
+      if (s.phase === "finalePick") sfx.drumroll();
+      if (s.phase === "speed" && p.phase !== "speedConfirm") sfx.fanfare();
+      if (s.phase === "gameOver") sfx.win();
+      if (s.phase === "roundOver") sfx.buzzer();
+      if (p.phase === "judge" && s.phase === "sing") {
+        if (s.round && p.round && s.round.turn !== p.round.turn) sfx.ding();
+        else sfx.nope();
+      }
+      if (p.phase === "speedConfirm" && s.phase === "speed") sfx.nope();
+    }
+    if (s.initiative.some((v, i) => v !== null && p.initiative[i] === null)) sfx.roll();
+    if (s.caption !== p.caption && s.settings.announcerAudio) announce(s.caption);
+  }, [s, audioOn]);
+
+  // Countdown beeps in the last 10 seconds.
+  if (s && audioOn && (s.phase === "sing" || s.phase === "speed") && s.round?.deadline && !s.paused) {
+    const secs = Math.ceil((s.round.deadline - room.now()) / 1000);
+    if (secs !== lastSecond.current) {
+      lastSecond.current = secs;
+      if (secs <= 10 && secs > 0) (secs <= 3 ? sfx.warn : sfx.tick)();
+    }
+  }
+}
+
+createRoot(document.getElementById("root")!).render(<HostApp />);
