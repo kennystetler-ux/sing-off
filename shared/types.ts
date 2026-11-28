@@ -64,7 +64,7 @@ export interface Settings {
 }
 
 export type Showdowns = "none" | "few" | "lots";
-/** Share of the board for each of 1 v 1 and ALL v 1 (36 spaces: none 0, few 2, lots 4 each). */
+/** Share of the board for each of 1 v 1 and ALL v 1 (50 spaces: none 0, few 3, lots 5 each). */
 export const SHOWDOWN_RATES: Record<Showdowns, number> = { none: 0, few: 0.05, lots: 0.1 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -72,7 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   finaleWords: 4,
   singSeconds: 30,
   speedSeconds: 30,
-  boardLength: 36,
+  boardLength: 50,
   judge: "captain",
   // Off: the judge phase waits as long as the captain likes, so songs can breathe.
   autoAcceptSeconds: 0,
@@ -88,7 +88,7 @@ export const SETTING_LIMITS = {
   finaleWords: [2, 8],
   singSeconds: [15, 60],
   speedSeconds: [20, 90],
-  boardLength: [20, 50],
+  boardLength: [20, 70],
   autoAcceptSeconds: [0, 15],
   maxTeamDiff: [1, 3],
 } as const;

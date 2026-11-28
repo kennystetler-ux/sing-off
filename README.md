@@ -24,7 +24,7 @@ The rules follow the 1989 Parker Brothers rulebook. Where it is silent, these ho
 | Situation | House rule |
 | --- | --- |
 | Words per song | 8 (1989 rules); the VIP can set 4 to 12 |
-| Board | 36 spaces + finale: 60% word (4 colors), 20% category, 10% 1v1, 10% ALL v 1 |
+| Board | 50 spaces + finale (the VIP can set 20 to 70): 20% category, about 5% each of 1 v 1 and ALL v 1 (VIP can choose none, a few or lots), the rest words in 4 colors |
 | Judge doesn't answer | Waits as long as it takes; the clock stays frozen while the song goes on (the VIP can turn on auto-accept) |
 | Finale team wins the sing-off but misses the speed round | Die passes to the other team |
 | Finale team gets the die back | Plays the finale again with a new card, no roll |

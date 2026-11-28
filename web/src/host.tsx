@@ -577,7 +577,7 @@ function SidePanel({ s }: { s: GameView }) {
 // ------------------------------------------------------------------ board
 
 /** Where the stage panels sit, so the board can wind through the gaps between them. */
-interface StageBox { w: number; h: number; mainR: number; mainB: number; sideL: number; sideR: number; sideT: number }
+interface StageBox { w: number; h: number; mainL: number; mainT: number; mainR: number; mainB: number; sideL: number; sideR: number }
 
 function useStageBox(stage: RefObject<HTMLDivElement | null>, main: RefObject<HTMLDivElement | null>, side: RefObject<HTMLDivElement | null>) {
   const [box, setBox] = useState<StageBox | null>(null);
@@ -590,7 +590,7 @@ function useStageBox(stage: RefObject<HTMLDivElement | null>, main: RefObject<HT
       const r = el.getBoundingClientRect();
       const m = main.current.getBoundingClientRect();
       const sd = side.current.getBoundingClientRect();
-      setBox({ w: r.width, h: r.height, mainR: m.right - r.left, mainB: m.bottom - r.top, sideL: sd.left - r.left, sideR: sd.right - r.left, sideT: sd.top - r.top });
+      setBox({ w: r.width, h: r.height, mainL: m.left - r.left, mainT: m.top - r.top, mainR: m.right - r.left, mainB: m.bottom - r.top, sideL: sd.left - r.left, sideR: sd.right - r.left });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -601,17 +601,22 @@ function useStageBox(stage: RefObject<HTMLDivElement | null>, main: RefObject<HT
 }
 
 /**
- * The route: START at the bottom left, along the bottom under the main panel, up between
+ * The route wraps all the way around the main panel, then heads for the finale: START at the
+ * top near the gap, left along the top, down the left side, right along the bottom, up between
  * the panels, over the top of "This round", and down its right side to the Grand Finale.
  */
 function windingPath(b: StageBox): Pt[] {
-  const gutter = b.h - b.mainB;
-  const yBottom = b.mainB + gutter / 2;
-  const yTop = b.sideT / 2;
+  const yTop = b.mainT / 2;
+  const yBottom = (b.mainB + b.h) / 2;
+  const xLeft = b.mainL / 2;
   const xGap = (b.mainR + b.sideL) / 2;
   const xRight = (b.sideR + b.w) / 2;
+  // Start a little short of the gap so the loop can come back up past it.
+  const startX = xGap - Math.max(b.mainT * 1.4, (xGap - xLeft) * 0.08);
   return [
-    { x: gutter * 0.62, y: yBottom },
+    { x: startX, y: yTop },
+    { x: xLeft, y: yTop },
+    { x: xLeft, y: yBottom },
     { x: xGap, y: yBottom },
     { x: xGap, y: yTop },
     { x: xRight, y: yTop },
@@ -630,8 +635,8 @@ function Track({ s, stage, main, side }: {
   const path = windingPath(box);
   const n = s.board.length;
   const geo = layoutTrack(path, n);
-  const gutter = box.h - box.mainB;
-  const ts = Math.min(geo.spacing * 0.8, gutter * 0.72);
+  const gutter = Math.min(box.mainT, box.h - box.mainB, box.mainL, box.sideL - box.mainR);
+  const ts = Math.min(geo.spacing * 0.8, gutter * 0.74);
   const half = ts / 2;
   const trailOffset = half + ts * 0.16;
   const roadHalf = half + ts * 0.3;

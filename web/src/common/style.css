@@ -144,7 +144,7 @@ input, textarea, select { font: inherit; }
 .die.rolling { animation: spinDie 0.8s cubic-bezier(.2,.8,.3,1) both; }
 
 /* ---------------------------------------------------------------- TV */
-.host { position: relative; height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; padding: 4.4vw 2vw 1.4vw; gap: 1.2vw; isolation: isolate; }
+.host { position: relative; height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; padding: 4.4vw 1vw 1.2vw; gap: 0.6vw; isolation: isolate; }
 .curtain { position: fixed; inset: 0; z-index: -2;
   background:
     radial-gradient(120% 80% at 50% 45%, transparent 40%, #0009 100%),
@@ -177,17 +177,17 @@ input, textarea, select { font: inherit; }
   background: linear-gradient(var(--gold-hi), var(--gold)); padding: 0.3vw 0.7vw; border-radius: 0.4vw; box-shadow: 0 0.2vw 0 var(--gold-lo); }
 .team-card.right .on-stage { left: auto; right: 1.4vw; }
 
-/* The stage leaves gutters (--g) for the board to wind through: under the main panel,
-   between the panels, over "This round" and down its right side. */
-.stage { --g: 4.4vw; position: relative; display: grid; grid-template-columns: 1fr 19vw; column-gap: var(--g); padding: 0 var(--g) var(--g) 0; min-height: 0; }
+/* The stage leaves gutters (--g) on every side for the board: it wraps all the way around
+   the main panel, then over "This round" and down its right side. */
+.stage { --g: 4.2vw; position: relative; display: grid; grid-template-columns: 1fr 18vw; column-gap: var(--g); padding: var(--g); min-height: 0; }
 .stage-main { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vw; text-align: center; padding: 2vw; overflow: hidden; }
 .stage-main::before { content: ""; position: absolute; inset: -20% 20% 30%; pointer-events: none; background: radial-gradient(50% 70% at 50% 0%, #fff1c41a, transparent 70%); }
 .turn-banner { display: inline-flex; align-items: center; gap: 0.8vw; font: 400 1.5vw/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
 .stage-main .ticket { font-size: 6vw; margin: 0.2vw 0; }
-.stage-main .ticket.cat { font-size: 4vw; }
+.stage-main .ticket.cat { font-size: 3.2vw; max-width: 92%; }
 .stage-main .ticket.small { font-size: 4.6vw; }
 .stage-main .ticket.small.cat { font-size: 3.2vw; }
-.stage-side { position: relative; z-index: 1; margin-top: var(--g); padding: 1.4vw; overflow: hidden; display: flex; flex-direction: column; gap: 0.7vw; }
+.stage-side { position: relative; z-index: 1; padding: 1.4vw; overflow: hidden; display: flex; flex-direction: column; gap: 0.7vw; }
 .stage-side h3 { margin: 0; font: 400 1.3vw var(--display); color: var(--gold); letter-spacing: 0.04em; }
 .songs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5vw; font-size: 1.15vw; }
 .songs li { display: flex; align-items: center; gap: 0.7vw; padding: 0.55vw 0.8vw; border-radius: 0.6vw; background: var(--raised); font-weight: 700; animation: rise 0.35s ease-out both; }
