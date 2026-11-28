@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Reprise! style preview</title>
+<!-- Fonts are bundled from npm (@fontsource), nothing loads from Google. -->
+<link rel="stylesheet" href="../node_modules/@fontsource/bungee/400.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/bungee-inline/400.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/rubik/500.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/rubik/700.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/rubik/900.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/limelight/400.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/figtree/500.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/figtree/700.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/figtree/900.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/shrikhand/400.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/outfit/500.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/outfit/700.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/outfit/900.css" />
+<style>
+  :root {
+    /* Velvet house */
+    --velvet-1: #2a0509;
+    --velvet-2: #5a0b16;
+    --velvet-3: #8c1324;
+    --velvet-hi: #b3243a;
+    --stage: #170407;
+    --stage-2: #24080d;
+    --gold: #f2c14e;
+    --gold-hi: #ffe39a;
+    --gold-lo: #b8801f;
+    --cream: #fff3dc;
+    --cream-dim: #d9bfa6;
+    --bulb: #fff1c4;
+    /* Teams */
+    --team-a: #3fd8c4;
+    --team-b: #b9a3ff;
+    /* Card words (game mechanic colors, as jewel tones) */
+    --w-blue: #3b82f6; --w-red: #e5484d; --w-yellow: #f5b829; --w-green: #2fbf71;
+
+    --logo: "Bungee Inline", "Bungee", sans-serif;
+    --display: "Bungee", sans-serif;
+    --ui: "Rubik", system-ui, sans-serif;
+  }
+  body[data-pair="golden"] { --logo: "Limelight", serif; --display: "Limelight", serif; --ui: "Figtree", system-ui, sans-serif; }
+  body[data-pair="showtime"] { --logo: "Shrikhand", serif; --display: "Shrikhand", serif; --ui: "Outfit", system-ui, sans-serif; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d0204; color: var(--cream); font-family: var(--ui); font-weight: 500; }
+
+  .picker { position: sticky; top: 0; z-index: 10; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    padding: 10px 16px; background: #0d0204ee; border-bottom: 1px solid #3a0d14; font-size: 14px; }
+  .picker b { color: var(--gold); margin-right: 6px; letter-spacing: .08em; text-transform: uppercase; font-size: 12px; }
+  .picker button { font: inherit; font-weight: 700; color: var(--cream); background: #2a0a10; border: 1px solid #5a1a24; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+  .picker button.on { background: var(--gold); color: #2a0509; border-color: var(--gold); }
+  .picker small { color: var(--cream-dim); margin-left: auto; }
+
+  section { padding: 24px 16px 8px; max-width: 1280px; margin: 0 auto; }
+  section > h2 { font: 700 13px var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-dim); margin: 0 0 12px; }
+
+  /* ================================================================ TV */
+  .tv { container-type: inline-size; position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 30px 80px #000c, 0 0 0 1px #3a0d14; isolation: isolate; }
+  .curtain { position: absolute; inset: 0; z-index: -2;
+    background:
+      radial-gradient(120% 80% at 50% 45%, transparent 40%, #0008 100%),
+      repeating-linear-gradient(90deg,
+        var(--velvet-1) 0cqw, var(--velvet-2) 1.6cqw, var(--velvet-3) 3cqw, var(--velvet-hi) 3.6cqw,
+        var(--velvet-3) 4.2cqw, var(--velvet-2) 5.6cqw, var(--velvet-1) 7cqw); }
+  /* Valance: scalloped swags with a gold fringe along the top. */
+  .valance { position: absolute; left: 0; right: 0; top: 0; height: 4.2cqw; z-index: -1;
+    background:
+      radial-gradient(60% 120% at 50% 0%, #6d0e1b 0 60%, transparent 61%) 0 0 / 8cqw 4.2cqw repeat-x,
+      linear-gradient(#3b060d, #3b060d) 0 0 / 100% 1.2cqw no-repeat;
+    filter: drop-shadow(0 0.35cqw 0 var(--gold-lo)) drop-shadow(0 0.6cqw 0.6cqw #0009); }
+
+  .tv-grid { position: absolute; inset: 0; padding: 4.6cqw 2cqw 1.6cqw; display: grid; gap: 1.2cqw;
+    grid-template-rows: auto 1fr auto auto; }
+
+  .panel { background: linear-gradient(180deg, var(--stage-2), var(--stage)); border-radius: 1.1cqw;
+    box-shadow: inset 0 0 0 0.12cqw #f2c14e55, inset 0 0 0 0.45cqw var(--stage), inset 0 0 0 0.55cqw #f2c14e22, 0 1cqw 2cqw #0009; }
+
+  .top { display: grid; grid-template-columns: 1fr auto 1fr; gap: 1.4cqw; align-items: center; }
+  .team { position: relative; display: flex; align-items: center; gap: 1cqw; padding: 0.9cqw 1.4cqw; transition: opacity .3s, transform .3s; }
+  .team .name { font: 400 1.9cqw/1 var(--display); letter-spacing: .02em; }
+  .team .meta { font-size: 1cqw; color: var(--cream-dim); font-weight: 700; margin-top: 0.35cqw; letter-spacing: .04em; }
+  .team .faces { margin-left: auto; display: flex; gap: 0.2cqw; }
+  .team.right { flex-direction: row-reverse; text-align: right; }
+  .team.right .faces { margin-left: 0; margin-right: auto; }
+  .team .swatch { width: 0.5cqw; align-self: stretch; border-radius: 1cqw; }
+  .team.off { opacity: .45; transform: scale(.97); }
+  /* The team on stage: gold frame, a spotlight pooling on it, and an ON STAGE tag. */
+  .team.on { box-shadow: inset 0 0 0 0.2cqw var(--gold), 0 0 2.4cqw #f2c14e55, 0 1cqw 2cqw #0009; }
+  .team.on::before { content: ""; position: absolute; left: 10%; right: 10%; bottom: 40%; height: 9cqw; z-index: -1; pointer-events: none;
+    background: radial-gradient(50% 100% at 50% 100%, #fff4c855, transparent 70%); filter: blur(0.6cqw); }
+  .on-stage { position: absolute; top: -0.9cqw; left: 1.4cqw; font: 900 0.85cqw var(--ui); letter-spacing: .16em; color: #2a0509;
+    background: linear-gradient(var(--gold-hi), var(--gold)); padding: 0.25cqw 0.7cqw; border-radius: 0.4cqw; box-shadow: 0 0.2cqw 0 var(--gold-lo); }
+  .team.right .on-stage { left: auto; right: 1.4cqw; }
+
+  /* Marquee sign with chasing bulbs. */
+  .marquee { position: relative; padding: 0.9cqw 2.2cqw 0.8cqw; border-radius: 1cqw; text-align: center;
+    background: radial-gradient(120% 140% at 50% 0%, #3a0a10, #120305); }
+  .marquee::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 0.55cqw;
+    background: radial-gradient(circle, var(--bulb) 0 28%, #f6b73c 42%, transparent 58%) 0 0 / 1.1cqw 1.1cqw;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    filter: drop-shadow(0 0 0.35cqw #ffcf5a); animation: chase 0.9s steps(2) infinite; }
+  @keyframes chase { to { background-position: 0.55cqw 0.55cqw; } }
+  .logo { font: 400 3.2cqw/1 var(--logo); letter-spacing: .03em; margin: 0;
+    background: linear-gradient(180deg, var(--gold-hi) 10%, var(--gold) 55%, var(--gold-lo) 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0.18cqw 0 #5a1a05) drop-shadow(0 0 1cqw #f2c14e55); }
+  .marquee .code { font: 700 0.95cqw var(--ui); letter-spacing: .3em; color: var(--cream-dim); margin-top: 0.4cqw; }
+  .marquee .code b { color: var(--cream); letter-spacing: .3em; }
+
+  .mid { display: grid; grid-template-columns: 1fr 22cqw; gap: 1.4cqw; min-height: 0; }
+  .main { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2cqw; padding: 2cqw; overflow: hidden; }
+  .main::before { content: ""; position: absolute; inset: -20% 20% 30%; pointer-events: none;
+    background: radial-gradient(50% 70% at 50% 0%, #fff1c41a, transparent 70%); }
+  .turn-banner { display: inline-flex; align-items: center; gap: 0.8cqw; font: 400 1.5cqw/1 var(--display); letter-spacing: .04em; }
+  .turn-banner .dot { width: 1.1cqw; height: 1.1cqw; border-radius: 50%; box-shadow: 0 0 1cqw currentColor; }
+  .label { font: 700 1.05cqw var(--ui); letter-spacing: .22em; text-transform: uppercase; color: var(--cream-dim); }
+  /* The word: an admit-one ticket. */
+  .ticket { position: relative; padding: 1.2cqw 4.4cqw 1.5cqw; border-radius: 1cqw; color: #1a0306;
+    font: 900 6cqw/1 var(--ui); letter-spacing: -0.01em;
+    background: var(--w-green);
+    -webkit-mask: radial-gradient(circle at 0 50%, transparent 1.4cqw, #000 1.45cqw) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 1.4cqw, #000 1.45cqw) right / 51% 100% no-repeat;
+    box-shadow: 0 1cqw 0 #0006; }
+  .ticket::after { content: ""; position: absolute; inset: 0.55cqw 2cqw; border: 0.16cqw dashed #1a030655; border-radius: 0.6cqw; pointer-events: none; }
+  .play { display: flex; align-items: center; gap: 2cqw; }
+  .ring { position: relative; width: 9cqw; aspect-ratio: 1; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .n { position: absolute; inset: 0; display: grid; place-items: center; font: 900 3.4cqw var(--ui); }
+  .prompt-line { font: 400 3cqw/1.05 var(--display); }
+  .rule { font-size: 1.1cqw; color: var(--cream-dim); font-weight: 700; margin-top: 0.6cqw; }
+
+  .side { padding: 1.4cqw; display: flex; flex-direction: column; gap: 0.8cqw; min-height: 0; }
+  .side h3 { margin: 0; font: 400 1.3cqw var(--display); color: var(--gold); letter-spacing: .04em; }
+  .song { display: flex; align-items: center; gap: 0.8cqw; padding: 0.6cqw 0.8cqw; border-radius: 0.6cqw; background: #ffffff08; font-weight: 700; font-size: 1.15cqw; }
+  .song i { width: 0.8cqw; height: 0.8cqw; border-radius: 50%; flex: none; }
+  .song .who { margin-left: auto; color: var(--cream-dim); font-size: 0.95cqw; }
+  .side .foot { margin-top: auto; font-size: 0.95cqw; color: var(--cream-dim); font-weight: 700; letter-spacing: .04em; }
+
+  .board { display: flex; gap: 0.5cqw; padding: 0.9cqw 1.2cqw; align-items: center; }
+  .tile { flex: 1; height: 2.6cqw; border-radius: 0.5cqw; display: grid; place-items: center; position: relative;
+    font: 900 0.75cqw var(--ui); letter-spacing: .06em; color: #1a0306; box-shadow: inset 0 -0.25cqw 0 #0003; }
+  .tile.cat { background: var(--cream); }
+  .tile.duel { background: var(--gold); }
+  .tile.start { background: #4a1a22; color: var(--cream-dim); }
+  .tile.finale { flex: 2; background: linear-gradient(var(--gold-hi), var(--gold)); }
+  .token { position: absolute; top: -0.7cqw; width: 1.5cqw; height: 1.5cqw; border-radius: 50%; border: 0.2cqw solid #1a0306; box-shadow: 0 0 0.8cqw currentColor; }
+  .board-note { font-size: 0.9cqw; color: var(--cream-dim); font-weight: 700; white-space: nowrap; }
+
+  .caption { display: flex; align-items: center; gap: 1cqw; padding: 0.8cqw 1.4cqw; font: 700 1.35cqw var(--ui); }
+  .caption .mic { color: var(--gold); font-size: 1.5cqw; }
+
+  /* ================================================================ Phones */
+  .phones { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; padding-bottom: 32px; }
+  .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .phone-wrap > p { margin: 0; font-size: 13px; color: var(--cream-dim); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .phone { width: 300px; height: 620px; border-radius: 38px; padding: 12px; background: #000; box-shadow: 0 20px 50px #000c, 0 0 0 1px #3a0d14; }
+  .screen { position: relative; height: 100%; border-radius: 28px; overflow: hidden; display: flex; flex-direction: column;
+    background:
+      radial-gradient(140% 60% at 50% 0%, #4a0a14 0%, transparent 60%),
+      linear-gradient(180deg, #1d0509, #120305); }
+  .screen::before { content: ""; position: absolute; inset: 0 0 auto; height: 10px; background: repeating-linear-gradient(90deg, #5a0b16 0 9px, #8c1324 9px 14px, #5a0b16 14px 22px); opacity: .9; }
+
+  /* Who am I (quiet) */
+  .me { display: flex; align-items: center; gap: 10px; padding: 18px 16px 10px; }
+  .me .n { font-weight: 700; font-size: 14px; }
+  .me .t { font-size: 12px; color: var(--cream-dim); font-weight: 700; }
+  .me .tags { margin-left: auto; display: flex; gap: 4px; }
+  .chip { font: 900 10px var(--ui); letter-spacing: .12em; padding: 4px 7px; border-radius: 6px; background: #ffffff10; color: var(--gold); }
+
+  /* Whose turn (loud, always in the same place) */
+  .status { margin: 0 12px; padding: 12px 14px; border-radius: 14px; display: flex; align-items: center; gap: 10px;
+    background: #ffffff08; box-shadow: inset 0 0 0 1px #ffffff12; }
+  .status .bar { width: 6px; align-self: stretch; border-radius: 6px; }
+  .status .what { font: 400 19px/1.05 var(--display); letter-spacing: .02em; }
+  .status .sub { font-size: 12px; color: var(--cream-dim); font-weight: 700; margin-top: 3px; }
+  .status.mine { background: linear-gradient(90deg, #f2c14e26, #f2c14e08); box-shadow: inset 0 0 0 1.5px var(--gold); }
+  .status.mine .what { color: var(--gold-hi); }
+
+  .ph-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 12px 18px; text-align: center; }
+  .ph-ticket { position: relative; width: 100%; padding: 14px 10px 16px; border-radius: 12px; color: #1a0306; background: var(--w-green);
+    -webkit-mask: radial-gradient(circle at 0 50%, transparent 11px, #000 11.5px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 11px, #000 11.5px) right / 51% 100% no-repeat; }
+  .ph-ticket::after { content: ""; position: absolute; inset: 6px 18px; border: 1.5px dashed #1a030655; border-radius: 8px; }
+  .ph-ticket .k { font: 900 10px var(--ui); letter-spacing: .22em; opacity: .7; }
+  .ph-ticket .w { font: 900 40px/1.05 var(--ui); }
+  .clock { width: 100%; }
+  .clock .num { font: 900 44px/1 var(--ui); }
+  .clock .track { height: 8px; border-radius: 8px; background: #ffffff12; overflow: hidden; margin-top: 8px; }
+  .clock .fill { height: 100%; border-radius: 8px; background: linear-gradient(90deg, var(--gold-lo), var(--gold-hi)); }
+  .calm { font-size: 16px; font-weight: 700; color: var(--cream-dim); line-height: 1.35; }
+  .calm b { color: var(--cream); }
+
+  .ph-actions { padding: 12px 14px 18px; display: flex; gap: 10px; }
+  .big { flex: 1; border: 0; border-radius: 18px; padding: 20px 10px; font: 400 26px/1 var(--display); letter-spacing: .02em; cursor: pointer;
+    color: #2a0509; background: linear-gradient(180deg, var(--gold-hi), var(--gold) 60%, #e0a63a); box-shadow: 0 6px 0 var(--gold-lo), 0 10px 24px #f2c14e44; }
+  .big.accept { background: linear-gradient(180deg, #7ff0b0, #2fbf71); box-shadow: 0 6px 0 #1b7a47; color: #062814; font-size: 22px; }
+  .big.nope { background: linear-gradient(180deg, #ff8a8f, #e5484d); box-shadow: 0 6px 0 #8f1f23; color: #2a0306; font-size: 22px; }
+  .react { display: flex; justify-content: space-around; padding: 8px 10px 12px; border-top: 1px solid #ffffff0d; font-size: 20px; opacity: .8; }
+
+  .notes { max-width: 1280px; margin: 0 auto; padding: 0 16px 40px; color: var(--cream-dim); font-size: 14px; line-height: 1.6; }
+  .notes b { color: var(--cream); }
+</style>
+</head>
+<body data-pair="broadway">
+  <div class="picker">
+    <b>Fonts</b>
+    <button data-p="broadway" class="on">Broadway · Bungee + Rubik</button>
+    <button data-p="golden">Golden Age · Limelight + Figtree</button>
+    <button data-p="showtime">Showtime · Shrikhand + Outfit</button>
+    <small>Style preview only. Not wired to the game.</small>
+  </div>
+
+  <section>
+    <h2>TV · The Crooners are on stage</h2>
+    <div class="tv">
+      <div class="curtain"></div>
+      <div class="valance"></div>
+      <div class="tv-grid">
+        <div class="top">
+          <div class="panel team on">
+            <span class="on-stage">ON STAGE</span>
+            <span class="swatch" style="background: var(--team-a)"></span>
+            <div>
+              <div class="name" style="color: var(--team-a)">The Crooners</div>
+              <div class="meta">SPACE 6 OF 37 · 2 ROUNDS</div>
+            </div>
+            <div class="faces" data-faces="#ffd43b,#69db7c,#f783ac"></div>
+          </div>
+          <div class="marquee">
+            <h1 class="logo">REPRISE!</h1>
+            <div class="code">ROOM <b>XTQG</b></div>
+          </div>
+          <div class="panel team right off">
+            <span class="swatch" style="background: var(--team-b)"></span>
+            <div>
+              <div class="name" style="color: var(--team-b)">The Belters</div>
+              <div class="meta">SPACE 9 OF 37 · 1 ROUND</div>
+            </div>
+            <div class="faces" data-faces="#4dabf7,#ffa94d,#b197fc"></div>
+          </div>
+        </div>
+
+        <div class="mid">
+          <div class="panel main">
+            <div class="turn-banner" style="color: var(--team-a)"><span class="dot" style="background: var(--team-a)"></span>THE CROONERS' TURN</div>
+            <div class="label">Sing a song with the word</div>
+            <div class="ticket">tuba</div>
+            <div class="play">
+              <div class="ring">
+                <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#1a0407" stroke="#2c0a10" stroke-width="10"/><circle cx="50" cy="50" r="44" fill="none" stroke="url(#g)" stroke-width="8" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="110"/><defs><linearGradient id="g"><stop offset="0" stop-color="#ffe39a"/><stop offset="1" stop-color="#b8801f"/></linearGradient></defs></svg>
+                <div class="n">18</div>
+              </div>
+              <div>
+                <div class="prompt-line">Find a song!</div>
+                <div class="rule">8+ words, sung with the tune</div>
+              </div>
+            </div>
+          </div>
+          <div class="panel side">
+            <h3>This round</h3>
+            <div class="song"><i style="background: var(--team-b)"></i>Seventy-Six Trombones<span class="who">Rita</span></div>
+            <div class="song"><i style="background: var(--team-a)"></i>When the Saints Go Marching In<span class="who">bob</span></div>
+            <div class="song"><i style="background: var(--team-b)"></i>Oom-Pah-Pah<span class="who">Ben</span></div>
+            <div class="foot">CARD 7 · 30S CLOCK</div>
+          </div>
+        </div>
+
+        <div class="panel board" id="board"></div>
+
+        <div class="panel caption"><span class="mic">♪</span>Nice one. The Crooners, match that!</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Phones · same layout every time: who you are, whose turn, the word and clock, one action</h2>
+    <div class="phones">
+      <div class="phone-wrap">
+        <div class="phone"><div class="screen">
+          <div class="me"><span data-avatar="#69db7c"></span><div><div class="n">bob</div><div class="t">The Crooners</div></div><div class="tags"><span class="chip">CAPTAIN</span><span class="chip">VIP</span></div></div>
+          <div class="status mine"><span class="bar" style="background: var(--team-a)"></span><div><div class="what">Your turn</div></div></div>
+          <div class="ph-body">
+            <div class="ph-ticket"><div class="k">THE WORD</div><div class="w">tuba</div></div>
+            <div class="clock"><div class="num">18</div><div class="track"><div class="fill" style="width: 60%"></div></div></div>
+          </div>
+          <div class="ph-actions"><button class="big">GOT ONE!</button></div>
+          <div class="react">👏 😂 🔥 😱 🎤 💯</div>
+        </div></div>
+        <p>Your turn</p>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone"><div class="screen">
+          <div class="me"><span data-avatar="#69db7c"></span><div><div class="n">bob</div><div class="t">The Crooners</div></div><div class="tags"><span class="chip">CAPTAIN</span></div></div>
+          <div class="status"><span class="bar" style="background: var(--team-b)"></span><div><div class="what" style="color: var(--team-b)">Belters' turn</div><div class="sub">You're up next</div></div></div>
+          <div class="ph-body">
+            <div class="ph-ticket"><div class="k">THE WORD</div><div class="w">tuba</div></div>
+            <div class="clock"><div class="num" style="color: var(--cream-dim)">22</div><div class="track"><div class="fill" style="width: 73%; background: var(--team-b); opacity: .6"></div></div></div>
+            <div class="calm">Think of your next song.</div>
+          </div>
+          <div class="react">👏 😂 🔥 😱 🎤 💯</div>
+        </div></div>
+        <p>Their turn</p>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone"><div class="screen">
+          <div class="me"><span data-avatar="#69db7c"></span><div><div class="n">bob</div><div class="t">The Crooners</div></div><div class="tags"><span class="chip">CAPTAIN</span></div></div>
+          <div class="status mine"><span class="bar" style="background: var(--gold)"></span><div><div class="what">You're judging</div><div class="sub">The Belters have a song</div></div></div>
+          <div class="ph-body">
+            <div class="ph-ticket"><div class="k">THE WORD</div><div class="w">tuba</div></div>
+            <div class="calm"><b>8+ words</b>, with the tune,<br>and it has to say <b>“tuba”</b>.</div>
+          </div>
+          <div class="ph-actions"><button class="big accept">ACCEPT</button><button class="big nope">NOPE</button></div>
+          <div class="react">👏 😂 🔥 😱 🎤 💯</div>
+        </div></div>
+        <p>Judging</p>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone"><div class="screen">
+          <div class="me"><span data-avatar="#69db7c"></span><div><div class="n">bob</div><div class="t">The Crooners</div></div><div class="tags"><span class="chip">CAPTAIN</span></div></div>
+          <div class="status mine"><span class="bar" style="background: var(--team-a)"></span><div><div class="what">Sing it!</div><div class="sub">Clock stopped at 14</div></div></div>
+          <div class="ph-body">
+            <div class="ph-ticket"><div class="k">THE WORD</div><div class="w">tuba</div></div>
+            <div class="calm">Waiting on <b>The Belters</b><br>to confirm your song…</div>
+          </div>
+          <div class="react">👏 😂 🔥 😱 🎤 💯</div>
+        </div></div>
+        <p>After GOT ONE!</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="notes">
+    <b>What's here:</b> velvet curtain with a gold-fringed valance; a marquee sign with chasing bulbs; dark stage panels with a thin gold inlay;
+    the word as an admit-one ticket in its card color; the team on stage gets a gold frame, a spotlight and an ON STAGE tag while the other dims.
+    Phones keep one layout: who you are (quiet), whose turn (always in the same spot, gold when it's on you), the word and clock, then one action at thumb height.
+    The board strip is a placeholder for the winding track in a later step, shown here only for tile style.
+  </div>
+
+<script>
+  // Font pairing switcher.
+  document.querySelectorAll(".picker button").forEach((b) => b.addEventListener("click", () => {
+    document.body.dataset.pair = b.dataset.p;
+    document.querySelectorAll(".picker button").forEach((x) => x.classList.toggle("on", x === b));
+  }));
+
+  // Simple singer faces, same as the game's avatars.
+  const face = (color, size) => `<svg width="${size}" height="${size * 1.1}" viewBox="0 0 100 110"><circle cx="50" cy="66" r="34" fill="${color}" stroke="#1a0306" stroke-width="4"/><circle cx="38" cy="60" r="5" fill="#1a0306"/><circle cx="62" cy="60" r="5" fill="#1a0306"/><path d="M38 76 Q50 88 62 76" fill="none" stroke="#1a0306" stroke-width="4" stroke-linecap="round"/><g stroke="#1a0306" stroke-width="3"><path d="M34 38 L50 4 L66 38 Z" fill="#e5484d"/><circle cx="50" cy="5" r="5" fill="#f2c14e"/></g></svg>`;
+  document.querySelectorAll("[data-faces]").forEach((el) => {
+    el.innerHTML = el.dataset.faces.split(",").map((c, i) => `<span style="position:relative;display:inline-block">${face(c, 30)}${i === 0 ? '<span style="position:absolute;top:-6px;right:-4px;font-size:12px">👑</span>' : ""}</span>`).join("");
+    el.style.cssText += ";--s:1";
+  });
+  document.querySelectorAll("[data-faces] svg").forEach((s) => { s.style.width = "2.4cqw"; s.style.height = "2.64cqw"; });
+  document.querySelectorAll("[data-avatar]").forEach((el) => { el.innerHTML = face(el.dataset.avatar, 36); });
+
+  // Board tile style sample.
+  const kinds = ["start","b","r","cat","y","g","duel","b","r","y","g","cat","b","r","duel","y","g","b","cat","r","y","g","b","finale"];
+  const col = { b: "var(--w-blue)", r: "var(--w-red)", y: "var(--w-yellow)", g: "var(--w-green)" };
+  const label = { start: "START", cat: "CAT", duel: "1 v 1", finale: "GRAND FINALE" };
+  document.getElementById("board").innerHTML = kinds.map((k, i) => {
+    const cls = col[k] ? "tile" : `tile ${k}`;
+    const style = col[k] ? `style="background:${col[k]}"` : "";
+    const tok = i === 6 ? '<span class="token" style="background:var(--team-a);color:var(--team-a)"></span>' : i === 9 ? '<span class="token" style="background:var(--team-b);color:var(--team-b)"></span>' : "";
+    return `<div class="${cls}" ${style}>${label[k] ?? ""}${tok}</div>`;
+  }).join("");
+</script>
+</body>
+</html>

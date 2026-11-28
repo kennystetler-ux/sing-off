@@ -1,4 +1,4 @@
-# Sing-Off!
+# Reprise!
 
 A Jackbox-style team singing party game, built on the mechanics of the 1989 board game *Encore*. One screen (a TV or laptop) is the stage; everyone's phone is a controller. Two teams take turns singing songs that contain a word or fit a category until one team is stumped. First team to reach the Grand Finale and win it takes the game.
 

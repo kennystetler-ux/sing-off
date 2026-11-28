@@ -38,7 +38,7 @@ function HostApp() {
     return (
       <div className="start-screen">
         <div className="stack" style={{ alignItems: "center" }}>
-          <h1 className="logo chunky" style={{ fontSize: "9vw" }}>Sing<span>-Off!</span></h1>
+          <h1 className="logo chunky" style={{ fontSize: "9vw" }}>Reprise<span>!</span></h1>
           <p className="sub">The team singing game. Phones are the controllers; this screen is the stage.</p>
           <button className="btn pink" style={{ fontSize: "2.4vw", padding: "1.2vw 3vw" }} onClick={create} disabled={busy}>
             {busy ? "Opening the stage..." : "Host a game"}
@@ -100,7 +100,7 @@ function Lobby({ s, code }: { s: GameView; code: string }) {
     <>
       <div className="host-top">
         <div />
-        <h1 className="logo chunky">Sing<span>-Off!</span></h1>
+        <h1 className="logo chunky">Reprise<span>!</span></h1>
         <div />
       </div>
       <div className="lobby">

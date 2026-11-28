@@ -77,7 +77,7 @@ function JoinScreen({ profile, onJoin }: { profile: Profile; onJoin: (code: stri
 
   return (
     <div className="phone">
-      <h1 className="logo chunky center" style={{ fontSize: 48, margin: "12px 0" }}>Sing<span>-Off!</span></h1>
+      <h1 className="logo chunky center" style={{ fontSize: 48, margin: "12px 0" }}>Reprise<span>!</span></h1>
       <div className="panel card stack">
         <label className="field">ROOM CODE
           <input className="code-input" maxLength={4} value={code} autoCapitalize="characters" autoComplete="off"
