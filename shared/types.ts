@@ -4,15 +4,15 @@ export type TeamId = 0 | 1;
 
 /** Word colors on the board and on each card, easiest first. */
 export const WORD_COLORS = [
-  { name: "Blue", hex: "#2f80ff" },
-  { name: "Red", hex: "#ff4757" },
-  { name: "Yellow", hex: "#ffc312" },
-  { name: "Green", hex: "#2ed573" },
+  { name: "Blue", hex: "#3b82f6" },
+  { name: "Red", hex: "#e5484d" },
+  { name: "Yellow", hex: "#f5b829" },
+  { name: "Green", hex: "#2fbf71" },
 ] as const;
 
 export const TEAM_PRESETS = [
-  { name: "The Crooners", color: "#ff6b35" },
-  { name: "The Belters", color: "#7b5cff" },
+  { name: "The Crooners", color: "#3fd8c4" },
+  { name: "The Belters", color: "#b9a3ff" },
 ] as const;
 
 export const PLAYER_COLORS = [

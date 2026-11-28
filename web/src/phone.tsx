@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./common/style.css";
 import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
@@ -77,7 +77,9 @@ function JoinScreen({ profile, onJoin }: { profile: Profile; onJoin: (code: stri
 
   return (
     <div className="phone">
-      <h1 className="logo chunky center" style={{ fontSize: 48, margin: "12px 0" }}>Reprise<span>!</span></h1>
+      <div className="center" style={{ margin: "26px 0 10px" }}>
+        <div className="marquee pop" style={{ fontSize: 42 }}><h1 className="logo">REPRISE!</h1></div>
+      </div>
       <div className="panel card stack">
         <label className="field">ROOM CODE
           <input className="code-input" maxLength={4} value={code} autoCapitalize="characters" autoComplete="off"
@@ -87,8 +89,8 @@ function JoinScreen({ profile, onJoin }: { profile: Profile; onJoin: (code: stri
           <input maxLength={16} value={p.name} placeholder="Name" onChange={(e) => setP({ ...p, name: e.target.value })} />
         </label>
         <LookPicker p={p} onChange={setP} />
-        {err && <div style={{ color: "var(--red)", fontWeight: 900 }}>{err}</div>}
-        <button className="btn pink huge" onClick={submit} disabled={busy}>{busy ? "Joining..." : "JOIN"}</button>
+        {err && <div style={{ color: "#ff8a8f", fontWeight: 700 }}>{err}</div>}
+        <button className="btn huge" onClick={submit} disabled={busy}>{busy ? "Joining..." : "JOIN"}</button>
       </div>
     </div>
   );
@@ -165,7 +167,6 @@ function InRoom({ code, profile, setProfile, onLeave }: { code: string; profile:
 function Controller({ s, you, room, profile, setProfile, onLeave }: {
   s: GameView; you: string; room: RoomConn; profile: Profile; setProfile: (p: Profile) => void; onLeave: () => void;
 }) {
-  const me = s.players[you];
   const act = (action: ClientAction) => room.send({ t: "act", action });
   const vip = isVip(s, you);
   const [sheet, setSheet] = useState(false);
@@ -173,11 +174,11 @@ function Controller({ s, you, room, profile, setProfile, onLeave }: {
 
   return (
     <div className="phone">
-      <Header s={s} you={you} />
+      <MeRow s={s} you={you} onVip={vip && s.phase !== "lobby" ? () => setSheet(true) : undefined} />
       {s.phase === "lobby" ? (
         <Lobby s={s} you={you} act={act} profile={profile} setProfile={setProfile} onLeave={onLeave} />
       ) : s.paused ? (
-        <div className="panel card center"><h2 className="chunky">Paused</h2><p className="muted">{vip ? "Tap VIP to resume." : "The VIP will resume the game."}</p></div>
+        <Screen status={{ what: "Paused", sub: vip ? "Tap VIP to resume" : "The VIP will resume the game" }} />
       ) : (
         <Play s={s} you={you} act={act} room={room} />
       )}
@@ -185,29 +186,46 @@ function Controller({ s, you, room, profile, setProfile, onLeave }: {
       <div className="react-bar">
         {REACTIONS.map((e) => <button key={e} onClick={() => room.send({ t: "react", emoji: e })}>{e}</button>)}
       </div>
-      {vip && s.phase !== "lobby" && (
-        <>
-          <button className="btn small pink vip-fab" onClick={() => setSheet(true)}>VIP</button>
-          {sheet && <VipSheet s={s} room={room} act={act} close={() => setSheet(false)} />}
-        </>
-      )}
+      {sheet && vip && s.phase !== "lobby" && <VipSheet s={s} room={room} act={act} close={() => setSheet(false)} />}
     </div>
   );
 }
 
-function Header({ s, you }: { s: GameView; you: string }) {
+/** Who you are: small and steady at the top of every screen. */
+function MeRow({ s, you, onVip }: { s: GameView; you: string; onVip?: () => void }) {
   const me = s.players[you];
   const team = me.team !== null ? s.teams[me.team] : null;
   return (
-    <div className="panel phone-head" style={{ background: team ? `linear-gradient(90deg, ${team.color}66, var(--panel))` : undefined }}>
-      <Avatar color={me.color} hat={me.hat} size={48} />
-      <div className="grow">
+    <div className="me-row">
+      <Avatar color={me.color} hat={me.hat} size={38} />
+      <div style={{ minWidth: 0 }}>
         <div className="name">{me.name}</div>
-        <div className="team">{team ? team.name : "Audience"}</div>
+        <div className="team" style={{ color: team?.color ?? "var(--muted)" }}>{team ? team.name : "Audience"}</div>
       </div>
-      {me.team !== null && s.teams[me.team].captainId === you && <span className="tag">CAPTAIN</span>}
-      {s.vipId === you && <span className="tag vip">VIP</span>}
+      <div className="tags">
+        {me.team !== null && s.teams[me.team].captainId === you && <span className="tag">CAPTAIN</span>}
+        {onVip ? <button className="btn small vip-btn" onClick={onVip}>VIP ▾</button> : s.vipId === you && <span className="tag vip">VIP</span>}
+      </div>
     </div>
+  );
+}
+
+interface Status { what: string; sub?: string; mine?: boolean; color?: string }
+
+/** Every game screen: whose turn (always in the same spot), then the content, then one action. */
+function Screen({ status, children, actions }: { status: Status; children?: ReactNode; actions?: ReactNode }) {
+  return (
+    <>
+      <div key={status.what} className={`status${status.mine ? " mine" : ""}`}>
+        <span className="bar" style={{ background: status.color ?? (status.mine ? "var(--gold)" : "var(--muted)") }} />
+        <div>
+          <div className="what" style={!status.mine && status.color ? { color: status.color } : undefined}>{status.what}</div>
+          {status.sub && <div className="sub">{status.sub}</div>}
+        </div>
+      </div>
+      <div className="ph-body">{children}</div>
+      {actions && <div className="ph-actions">{actions}</div>}
+    </>
   );
 }
 
@@ -243,7 +261,7 @@ function Lobby({ s, you, act, profile, setProfile, onLeave }: {
         <h2 className="chunky">You're in!</h2>
         <div className="team-pick">
           {([0, 1] as TeamId[]).map((t) => (
-            <button key={t} className={me.team === t ? "on" : ""} style={{ background: s.teams[t].color }} onClick={() => act({ type: "setTeam", team: t })}>
+            <button key={t} className={me.team === t ? "on" : ""} style={{ ["--c" as string]: s.teams[t].color, color: s.teams[t].color }} onClick={() => act({ type: "setTeam", team: t })}>
               {s.teams[t].name}<br /><small>{teamMembers(s, t).length} singers</small>
             </button>
           ))}
@@ -259,7 +277,7 @@ function Lobby({ s, you, act, profile, setProfile, onLeave }: {
         <div className="panel card stack">
           <h3 className="chunky">Captain: name your team</h3>
           <div className="row">
-            <input className="grow" style={{ border: "4px solid var(--line)", borderRadius: 14, padding: 10, fontWeight: 800, fontSize: 18 }}
+            <input className="grow text-input"
               maxLength={24} placeholder={s.teams[captainOf].name} value={teamName} onChange={(e) => setTeamName(e.target.value)} />
             <button className="btn small" onClick={() => { act({ type: "renameTeam", team: captainOf, name: teamName }); setTeamName(""); }}>Save</button>
           </div>
@@ -384,200 +402,220 @@ function VipLobby({ s, you, act }: { s: GameView; you: string; act: (a: ClientAc
 function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: ClientAction) => void; room: RoomConn }) {
   const me = s.players[you];
   const r = s.round;
-  const myTeam = me.team;
   const timed = ["sing", "judge", "speed", "speedConfirm", "reveal"].includes(s.phase);
   useTicker(timed, 200);
   const now = clockNow(s, room.now());
   const teamName = (t: TeamId) => s.teams[t].name;
-  const teamTurn = (t: TeamId) => possessive(s.teams[t].name);
+  const color = (t: TeamId) => s.teams[t].color;
+  const turnOf = (t: TeamId) => `${possessive(teamName(t))} turn`;
   const nameOf = (id: string | null) => (id ? s.players[id]?.name ?? "?" : "");
-  const Waiting = ({ text }: { text: string }) => <div className="panel card center"><p style={{ fontWeight: 900, fontSize: 20 }}>{text}</p></div>;
+  const roll = <button className="btn huge" onClick={() => act({ type: "roll" })}>ROLL!</button>;
 
-  if (myTeam === null && s.phase !== "gameOver") {
+  if (me.team === null && s.phase !== "gameOver") {
     return (
-      <>
-        {r?.prompt && <Prompt s={s} />}
-        <Waiting text="You're in the audience. Send reactions to the big screen!" />
-      </>
+      <Screen status={{ what: "You're in the audience" }}>
+        <Ticket s={s} />
+        <div className="calm">Send reactions to the big screen!</div>
+      </Screen>
     );
   }
+  const mine = me.team!;
+  const theirs = other(mine);
 
   switch (s.phase) {
     case "initiative": {
-      const mine = s.initiative[myTeam!];
-      const can = canCaptain(s, you, myTeam!);
-      return (
-        <div className="panel card stack center">
-          <h2 className="chunky">Who sings first?</h2>
-          {mine !== null ? <><Die value={mine} size="80px" /><p>Your team rolled {mine}. Waiting for the other captain...</p></> :
-            can ? <button className="btn huge pulse" onClick={() => act({ type: "roll" })}>ROLL!</button> :
-              <p>Your captain, {nameOf(s.teams[myTeam!].captainId)}, rolls for the team.</p>}
-        </div>
-      );
-    }
-    case "initiativeResult":
-      return <Waiting text={`${teamName(s.control!)} ${verb(teamName(s.control!), "goes", "go")} first!`} />;
-    case "turn": {
-      const t = s.control!;
-      if (t === myTeam && canCaptain(s, you, t)) {
+      const rolled = s.initiative[mine];
+      const can = canCaptain(s, you, mine);
+      if (rolled !== null) {
         return (
-          <div className="stack">
-            <button className="btn huge pulse" onClick={() => act({ type: "roll" })}>🎲 ROLL!</button>
-            <p className="center muted" style={{ fontWeight: 800 }}>Your team has the die.</p>
-          </div>
+          <Screen status={{ what: "Who sings first?", sub: "Waiting for the other captain" }}>
+            <div><Die value={rolled} size="84px" /></div>
+            <div className="calm">Your team rolled <b>{rolled}</b></div>
+          </Screen>
         );
       }
-      return <Waiting text={t === myTeam ? `Your captain ${nameOf(s.teams[t].captainId)} is rolling...` : `${teamName(t)} ${verb(teamName(t), "is", "are")} rolling...`} />;
+      return can
+        ? <Screen status={{ what: "Roll for first!", mine: true }} actions={roll} />
+        : <Screen status={{ what: "Who sings first?", sub: `${nameOf(s.teams[mine].captainId)} rolls for your team` }} />;
     }
-    case "moving":
+    case "initiativeResult": {
+      const first = s.control!;
+      return first === mine
+        ? <Screen status={{ what: "You go first!", mine: true }}><div className="big-emoji pop">🎤</div></Screen>
+        : <Screen status={{ what: `${teamName(first)} ${verb(teamName(first), "goes", "go")} first`, color: color(first) }} />;
+    }
+    case "turn": {
+      const t = s.control!;
+      if (t !== mine) return <Screen status={{ what: turnOf(t), sub: "They're rolling", color: color(t) }} />;
+      return canCaptain(s, you, t)
+        ? <Screen status={{ what: "Your turn", mine: true }} actions={roll} />
+        : <Screen status={{ what: "Your turn", sub: `${nameOf(s.teams[t].captainId)} is rolling`, mine: true }} />;
+    }
+    case "moving": {
+      const lr = s.lastRoll!;
       return (
-        <div className="panel card stack center">
-          <Die value={s.lastRoll?.value ?? 1} size="80px" rolling />
-          <p style={{ fontWeight: 900, fontSize: 20 }}>{teamName(s.lastRoll!.team)} rolled a {s.lastRoll?.value}!</p>
-        </div>
+        <Screen status={lr.team === mine ? { what: `You rolled a ${lr.value}`, mine: true } : { what: `${teamName(lr.team)} rolled a ${lr.value}`, color: color(lr.team) }}>
+          <div><Die value={lr.value} size="84px" rolling /></div>
+        </Screen>
       );
+    }
     case "pickSingers": {
-      const needs = r!.needsPick.includes(myTeam!);
-      if (needs && canCaptain(s, you, myTeam!)) {
+      const kind = r!.kind === "pvp" ? "1 v 1" : "ALL v 1";
+      const needs = r!.needsPick.includes(mine);
+      if (needs && canCaptain(s, you, mine)) {
         return (
-          <div className="panel card stack">
-            <h2 className="chunky">{r!.kind === "pvp" ? "Player vs. Player" : "Team vs. Player"}</h2>
-            <p style={{ margin: 0, fontWeight: 800 }}>Pick your singer. Only they can sing this round; no helping!</p>
+          <Screen status={{ what: "Pick your singer", sub: r!.kind === "pvp" ? "1 v 1: only they may sing" : `ALL v 1: they face all of ${teamName(theirs)}`, mine: true }}>
             <div className="pick-list">
-              {teamMembers(s, myTeam!).map((p) => (
+              {teamMembers(s, mine).map((p) => (
                 <button key={p.id} onClick={() => act({ type: "pickSinger", singerId: p.id })}>
                   <Avatar color={p.color} hat={p.hat} size={44} /> {p.name}{p.id === you ? " (me)" : ""}
                 </button>
               ))}
             </div>
-          </div>
+          </Screen>
         );
       }
-      if (r!.singers[myTeam!] === you) return <Waiting text="You're the singer! Warm up..." />;
-      return <Waiting text={needs ? "Your captain is picking a singer..." : r!.kind === "tvp" && r!.startedBy === myTeam ? "Your whole team sings this one. The other team is picking their singer..." : "Waiting for the other captain to pick..."} />;
+      if (r!.singers[mine] === you) return <Screen status={{ what: "You're singing!", sub: `${kind}: only you can sing`, mine: true }}><div className="big-emoji pop">🎤</div></Screen>;
+      const sub = needs ? "Your captain is picking a singer"
+        : r!.kind === "tvp" && r!.startedBy === mine ? "Your whole team sings this one"
+        : "The other captain is picking";
+      return <Screen status={{ what: kind, sub }} />;
     }
-    case "reveal":
+    case "reveal": {
+      const first = r!.startedBy;
+      const secs = Math.max(1, Math.ceil(((s.phaseEndsAt ?? now) - now) / 1000));
       return (
-        <>
-          <Prompt s={s} />
-          <Waiting text={r!.startedBy === myTeam ? "Get ready! Your team sings first." : `${teamName(r!.startedBy)} ${verb(teamName(r!.startedBy), "sings", "sing")} first. Start thinking!`} />
-        </>
+        <Screen status={first === mine ? { what: "You sing first", mine: true } : { what: `${teamName(first)} ${verb(teamName(first), "sings", "sing")} first`, color: color(first) }}>
+          <Ticket s={s} />
+          <div className="clock"><div className="num">{secs}</div></div>
+        </Screen>
       );
+    }
     case "sing": {
       const secs = secondsLeft(now, r!.deadline, r!.frozenMs);
       const singer = r!.singers[r!.turn];
-      const myTurn = r!.turn === myTeam;
+      if (r!.turn !== mine) {
+        return (
+          <Screen status={{ what: turnOf(r!.turn), sub: canJudge(s, you, r!.turn) ? "You'll judge their song" : undefined, color: color(r!.turn) }}>
+            <Ticket s={s} />
+            <Clock secs={secs} total={s.settings.singSeconds} theirs={color(r!.turn)} />
+            <div className="calm">Think of your next song.</div>
+          </Screen>
+        );
+      }
+      if (singer && singer !== you) {
+        return (
+          <Screen status={{ what: `${nameOf(singer)} sings`, sub: "No helping!", mine: true }}>
+            <Ticket s={s} />
+            <Clock secs={secs} total={s.settings.singSeconds} />
+          </Screen>
+        );
+      }
       return (
-        <>
-          <Prompt s={s} />
-          <div className={`phone-timer${secs <= 10 ? " low" : ""}`}>{Math.ceil(secs)}</div>
-          {myTurn ? (
-            singer && singer !== you ? (
-              <Waiting text={`Only ${nameOf(singer)} can sing this one. No helping!`} />
-            ) : (
-              <button className="btn pink huge pulse" onClick={() => act({ type: "singing" })}>🎤 GOT ONE!</button>
-            )
-          ) : (
-            <Waiting text={canJudge(s, you, r!.turn) ? `${teamTurn(r!.turn)} turn. Listen up: you'll judge their song!` : `${teamTurn(r!.turn)} turn. Think of your next song!`} />
-          )}
-        </>
+        <Screen status={{ what: singer === you ? "You're singing" : "Your turn", mine: true }}
+          actions={<button className="btn huge" onClick={() => act({ type: "singing" })}>GOT ONE!</button>}>
+          <Ticket s={s} />
+          <Clock secs={secs} total={s.settings.singSeconds} />
+        </Screen>
       );
     }
     case "judge": {
-      const judge = canJudge(s, you, r!.turn);
-      return (
-        <>
-          <Prompt s={s} />
-          {judge ? (
-            <div className="panel card stack center">
-              <div className="row" style={{ justifyContent: "center" }}>
-                <Avatar color={s.players[r!.pendingPlayerId ?? ""]?.color ?? "#fff"} hat={s.players[r!.pendingPlayerId ?? ""]?.hat ?? "none"} size={64} singing />
-                <h2 className="chunky" style={{ margin: 0 }}>{teamName(r!.turn)} {verb(teamName(r!.turn), "has", "have")} a song!</h2>
-              </div>
-              <p style={{ margin: 0, fontWeight: 800 }}>Did they sing {s.settings.minWords}+ words, with the tune, including the {r!.prompt?.isCategory ? "category" : "word"}? Be generous: you're next!</p>
-              <div className="row" style={{ alignItems: "stretch" }}>
-                <button className="btn green grow" style={{ fontSize: 26, padding: "16px 8px", flexDirection: "column", flexBasis: 0 }} onClick={() => act({ type: "judge", accept: true })}><span style={{ fontSize: 34 }}>👍</span>ACCEPT</button>
-                <button className="btn red grow" style={{ fontSize: 26, padding: "16px 8px", flexDirection: "column", flexBasis: 0 }} onClick={() => act({ type: "judge", accept: false })}><span style={{ fontSize: 34 }}>👎</span>NOPE</button>
-              </div>
-              {r!.judgeDeadline && <p className="muted" style={{ margin: 0, fontWeight: 800 }}>Auto-accepts in {Math.ceil(Math.max(0, r!.judgeDeadline - now) / 1000)}s</p>}
+      const sung = r!.turn;
+      const hasSong = `${teamName(sung)} ${verb(teamName(sung), "has", "have")} a song`;
+      if (canJudge(s, you, sung)) {
+        const p = r!.prompt;
+        return (
+          <Screen status={{ what: "You're judging", sub: hasSong, mine: true }}
+            actions={<>
+              <button className="btn green" onClick={() => act({ type: "judge", accept: true })}><span style={{ fontSize: 30 }}>👍</span>ACCEPT</button>
+              <button className="btn red" onClick={() => act({ type: "judge", accept: false })}><span style={{ fontSize: 30 }}>👎</span>NOPE</button>
+            </>}>
+            <Ticket s={s} />
+            <div className="calm">
+              <b>{s.settings.minWords}+ words</b>, with the tune,<br />
+              {p?.isCategory ? <>and it has to <b>fit the category</b>.</> : <>and it has to say <b>“{p?.text}”</b>.</>}
+              {r!.judgeDeadline && <><br />Auto-accepts in {Math.ceil(Math.max(0, r!.judgeDeadline - now) / 1000)}s</>}
             </div>
-          ) : (
-            <Waiting text={r!.turn === myTeam ? `Sing it! Waiting on ${teamName(other(r!.turn))} to confirm your song...` : `${teamName(r!.turn)} ${verb(teamName(r!.turn), "has", "have")} a song. Your captain is judging.`} />
-          )}
-        </>
+          </Screen>
+        );
+      }
+      if (sung === mine) {
+        return (
+          <Screen status={{ what: "Sing it!", sub: `Clock stopped at ${Math.ceil((r!.frozenMs ?? 0) / 1000)}`, mine: true }}>
+            <Ticket s={s} />
+            <div className="calm">Waiting on <b>{teamName(theirs)}</b><br />to confirm your song…</div>
+          </Screen>
+        );
+      }
+      return (
+        <Screen status={{ what: hasSong, sub: "Your captain is judging", color: color(sung) }}>
+          <Ticket s={s} />
+        </Screen>
       );
     }
     case "roundOver": {
-      const res = r!.result!;
-      const won = res.winner === myTeam;
-      return (
-        <div className="panel card stack center">
-          <div style={{ fontSize: 64 }}>{won ? "🎉" : "😬"}</div>
-          <h2 className="chunky">{won ? "Your team wins the round!" : `${teamName(res.winner)} ${verb(teamName(res.winner), "wins", "win")} the round`}</h2>
-        </div>
-      );
+      const w = r!.result!.winner;
+      return w === mine
+        ? <Screen status={{ what: "You won the round!", mine: true }}><div className="big-emoji pop">🎉</div></Screen>
+        : <Screen status={{ what: `${teamName(w)} ${verb(teamName(w), "wins", "win")} the round`, color: color(w) }}><div className="big-emoji pop">😬</div></Screen>;
     }
     case "finalePick": {
       if (s.finaleOptions) {
-        if (!canCaptain(s, you, myTeam!)) return <Waiting text="Your captain is picking the finale word..." />;
+        if (!canCaptain(s, you, mine)) return <Screen status={{ what: "Grand Finale", sub: "Your captain is picking their word" }} />;
         return (
-          <div className="panel card stack">
-            <h2 className="chunky">Grand Finale!</h2>
-            <p style={{ margin: 0, fontWeight: 800 }}>Pick the word {teamName(r!.finale!.team)} must sing first. Make it hard!</p>
+          <Screen status={{ what: "Pick their word", sub: `${teamName(theirs)} must sing it first`, mine: true }}>
             <div className="pick-list">
               {s.finaleOptions.map((w, i) => (
-                <button key={i} style={{ background: WORD_COLORS[i].hex, color: "var(--line)" }} onClick={() => act({ type: "finalePick", index: i })}>{w}</button>
+                <button key={i} style={{ background: WORD_COLORS[i].hex, color: "var(--dark)", boxShadow: "none", justifyContent: "center", fontWeight: 900 }}
+                  onClick={() => act({ type: "finalePick", index: i })}>{w}</button>
               ))}
             </div>
-          </div>
+          </Screen>
         );
       }
-      return <Waiting text={r!.finale!.team === myTeam ? "You're in the Grand Finale! The other team is choosing your word..." : "The other team's captain is choosing..."} />;
+      return <Screen status={{ what: "Grand Finale!", sub: `${teamName(theirs)} ${verb(teamName(theirs), "is", "are")} choosing your word`, mine: true }}><div className="big-emoji pop">🌟</div></Screen>;
     }
     case "speed":
     case "speedConfirm": {
       const fin = r!.finale!;
       const secs = secondsLeft(now, r!.deadline, r!.frozenMs);
-      const finaleTeam = fin.team === myTeam;
+      const finaleTeam = fin.team === mine;
       const judge = canJudge(s, you, fin.team);
+      const status: Status = finaleTeam ? { what: "Speed round!", sub: "Tap each song as you sing it", mine: true }
+        : judge ? { what: "You're judging", sub: "Strike any song that doesn't count", mine: true }
+        : { what: "Speed round", sub: `${teamName(fin.team)} ${verb(teamName(fin.team), "is", "are")} going for the win`, color: color(fin.team) };
       return (
-        <>
-          <div className={`phone-timer${secs <= 10 ? " low" : ""}`}>{Math.ceil(secs)}</div>
-          <div className="panel card stack">
-            <h2 className="chunky">{finaleTeam ? "Sing them all! Tap each one you've sung." : judge ? "Strike any song that doesn't count." : "Speed round!"}</h2>
-            <p className="muted" style={{ margin: 0, fontWeight: 800 }}>{s.settings.finaleWords}+ words each, every song different.</p>
-            <div className="items">
-              {fin.items.map((it, i) => (
-                <button key={i} className={it.checked ? "done" : ""}
-                  onClick={() => {
-                    if (finaleTeam && s.phase === "speed") act({ type: "speedCheck", index: i, checked: !it.checked });
-                    else if (judge && it.checked) act({ type: "speedCheck", index: i, checked: false });
-                  }}>
-                  <span className="box">{it.checked ? "✓" : ""}</span>
-                  <span className="grow">{it.isCategory ? `Category: ${it.label}` : it.label}</span>
-                  {judge && it.checked && <span className="tag" style={{ background: "var(--red)", color: "#fff" }}>STRIKE</span>}
-                </button>
-              ))}
-            </div>
-            {s.phase === "speedConfirm" && judge && (
-              <button className="btn green huge" onClick={() => act({ type: "speedConfirm" })}>They did it! Accept</button>
-            )}
-            {s.phase === "speedConfirm" && !judge && <p className="center" style={{ fontWeight: 900 }}>Waiting for the judge...</p>}
+        <Screen status={status}
+          actions={s.phase === "speedConfirm" && judge ? <button className="btn green" onClick={() => act({ type: "speedConfirm" })}>They did it! Accept</button> : undefined}>
+          <Clock secs={secs} total={s.settings.speedSeconds} theirs={finaleTeam ? undefined : color(fin.team)} />
+          <div className="items">
+            {fin.items.map((it, i) => (
+              <button key={i} className={it.checked ? "done" : ""}
+                onClick={() => {
+                  if (finaleTeam && s.phase === "speed") act({ type: "speedCheck", index: i, checked: !it.checked });
+                  else if (judge && it.checked) act({ type: "speedCheck", index: i, checked: false });
+                }}>
+                <span className="box">{it.checked ? "✓" : ""}</span>
+                <span className="grow">{it.isCategory ? `Category: ${it.label}` : it.label}</span>
+                {judge && it.checked && <span className="strike">STRIKE</span>}
+              </button>
+            ))}
           </div>
-        </>
+          {s.phase === "speedConfirm" && !judge && <div className="calm">Waiting for the judge…</div>}
+        </Screen>
       );
     }
     case "gameOver": {
-      const won = s.winner !== null && s.winner === myTeam;
+      const w = s.winner;
+      const won = w !== null && w === me.team;
       return (
-        <div className="panel card stack center">
-          <div style={{ fontSize: 64 }}>{won ? "🏆" : "👏"}</div>
-          <h2 className="chunky">{s.winner !== null ? (won ? "You win!" : `${teamName(s.winner)} ${verb(teamName(s.winner), "wins", "win")}!`) : "Game over"}</h2>
+        <Screen status={w === null ? { what: "Game over" } : won ? { what: "You win!", mine: true } : { what: `${teamName(w)} ${verb(teamName(w), "wins", "win")}!`, color: color(w) }}
+          actions={isVip(s, you) ? <button className="btn huge" onClick={() => act({ type: "playAgain" })}>PLAY AGAIN</button> : undefined}>
+          <div className="big-emoji pop">{won ? "🏆" : "👏"}</div>
           {(s.awards ?? []).filter((a) => a.playerId).map((a, i) => (
-            <p key={i} style={{ margin: 0, fontWeight: 800 }}><b style={{ color: "var(--yellow)" }}>{a.title}:</b> {nameOf(a.playerId)}, {a.blurb}</p>
+            <div key={i} className="calm" style={{ fontSize: 15 }}><b style={{ color: "var(--gold-hi)" }}>{a.title}:</b> {nameOf(a.playerId)}, {a.blurb}</div>
           ))}
-          {isVip(s, you) && <button className="btn pink huge" onClick={() => act({ type: "playAgain" })}>PLAY AGAIN</button>}
-        </div>
+        </Screen>
       );
     }
     default:
@@ -589,13 +627,25 @@ const other = (t: TeamId): TeamId => (t === 0 ? 1 : 0);
 /** "The Belters" -> "The Belters'", "Team Rocket" -> "Team Rocket's". */
 const possessive = (name: string) => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
 
-function Prompt({ s }: { s: GameView }) {
+/** The word or category, as an admit-one ticket in its card color. */
+function Ticket({ s }: { s: GameView }) {
   const p = s.round?.prompt;
   if (!p) return null;
   return (
-    <div className="prompt-box pop" style={{ background: wordColor(p.color) }}>
-      <div className="k">{p.isCategory ? "Category" : "The word is"}</div>
-      <div className="w">{p.text}</div>
+    <div key={p.text} className={`ticket pop${p.isCategory ? " cat" : ""}`} style={{ background: wordColor(p.color) }}>
+      <span className="k">{p.isCategory ? "CATEGORY" : "THE WORD"}</span>{p.text}
+    </div>
+  );
+}
+
+/** Seconds left, with a bar. Gold when it's your clock; dimmed in their color when it's theirs. */
+function Clock({ secs, total, theirs }: { secs: number; total: number; theirs?: string }) {
+  const frac = total > 0 ? Math.max(0, Math.min(1, secs / total)) : 0;
+  const cls = `clock${theirs ? " theirs" : ""}${!theirs && secs <= 10 ? " low" : ""}`;
+  return (
+    <div className={cls} style={theirs ? ({ "--c": theirs } as CSSProperties) : undefined}>
+      <div className="num">{Math.ceil(secs)}</div>
+      <div className="track"><div className="fill" style={{ width: `${frac * 100}%` }} /></div>
     </div>
   );
 }
@@ -607,15 +657,12 @@ function TitlePrompt({ s, you, act }: { s: GameView; you: string; act: (a: Clien
   if (!r || me.team === null || s.settings.logTitles === "off" || s.phase === "gameOver") return null;
   const song = [...r.songs].reverse().find((x) => x.team === me.team);
   if (!song || song.title !== null) return null;
-  // Don't distract the team while it's their turn to sing.
-  if ((s.phase === "sing" || s.phase === "judge") && r.turn === me.team) return null;
+  // Don't distract the team while it's their turn to sing, or anyone while a song is being judged.
+  if (s.phase === "judge" || s.phase === "speedConfirm" || (s.phase === "sing" && r.turn === me.team)) return null;
   return (
-    <div className="panel card stack" style={{ padding: 12 }}>
-      <div className="row">
-        <input className="grow" maxLength={60} placeholder="Name that song (optional)" value={title} onChange={(e) => setTitle(e.target.value)}
-          style={{ border: "4px solid var(--line)", borderRadius: 12, padding: 10, fontWeight: 800, fontSize: 16, minWidth: 0 }} />
-        <button className="btn small" disabled={!title.trim()} onClick={() => { act({ type: "title", title }); setTitle(""); }}>Save</button>
-      </div>
+    <div className="panel title-prompt rise">
+      <input className="grow text-input" style={{ fontSize: 16 }} maxLength={60} placeholder="Name that song (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <button className="btn small" disabled={!title.trim()} onClick={() => { act({ type: "title", title }); setTitle(""); }}>Save</button>
     </div>
   );
 }

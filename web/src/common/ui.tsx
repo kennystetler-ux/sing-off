@@ -22,9 +22,14 @@ export function TimerRing({ seconds, total, size = "14vw" }: { seconds: number; 
   return (
     <div className={`timer${low ? " low" : ""}`} style={{ width: size, height: size }}>
       <svg viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r={r} fill="#2d1d5c" stroke="#1a1033" strokeWidth="12" />
-        <circle cx="50" cy="50" r={r} fill="none" stroke={low ? "#ff4757" : "#ffd43b"} strokeWidth="8"
-          strokeDasharray={c} strokeDashoffset={c * (1 - frac)} strokeLinecap="round" />
+        <defs>
+          <linearGradient id="timerGold" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ffe39a" /><stop offset="1" stopColor="#b8801f" />
+          </linearGradient>
+        </defs>
+        <circle cx="50" cy="50" r={r} fill="#1a0407" stroke="#2c0a10" strokeWidth="10" />
+        <circle cx="50" cy="50" r={r} fill="none" stroke={low ? "#e5484d" : "url(#timerGold)"} strokeWidth="8"
+          strokeDasharray={c} strokeDashoffset={c * (1 - frac)} strokeLinecap="round" style={{ transition: "stroke-dashoffset 0.25s linear" }} />
       </svg>
       <div className="num">{Math.ceil(seconds)}</div>
     </div>

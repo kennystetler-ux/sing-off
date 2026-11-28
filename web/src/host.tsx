@@ -37,13 +37,14 @@ function HostApp() {
   if (!code) {
     return (
       <div className="start-screen">
-        <div className="stack" style={{ alignItems: "center" }}>
-          <h1 className="logo chunky" style={{ fontSize: "9vw" }}>Reprise<span>!</span></h1>
+        <Curtain />
+        <div className="stack" style={{ alignItems: "center", gap: "2.4vw" }}>
+          <div className="marquee pop"><h1 className="logo">REPRISE!</h1></div>
           <p className="sub">The team singing game. Phones are the controllers; this screen is the stage.</p>
-          <button className="btn pink" style={{ fontSize: "2.4vw", padding: "1.2vw 3vw" }} onClick={create} disabled={busy}>
+          <button className="btn" style={{ fontSize: "2vw", padding: "1.2vw 3vw", borderRadius: "1vw" }} onClick={create} disabled={busy}>
             {busy ? "Opening the stage..." : "Host a game"}
           </button>
-          {err && <p style={{ color: "var(--red)", fontWeight: 900 }}>{err}</p>}
+          {err && <p style={{ color: "#ff8a8f", fontWeight: 700 }}>{err}</p>}
         </div>
       </div>
     );
@@ -61,17 +62,19 @@ function Stage({ code, audioOn, onAudio, onReset }: { code: string; audioOn: boo
   if (room.status === "gone" || (room.fatal && !s)) {
     return (
       <div className="start-screen">
+        <Curtain />
         <div className="stack" style={{ alignItems: "center" }}>
-          <h1 className="headline chunky">That room has closed.</h1>
+          <h1 className="headline">That room has closed.</h1>
           <button className="btn pink" onClick={onReset}>Host a new game</button>
         </div>
       </div>
     );
   }
-  if (!s) return <div className="start-screen"><h1 className="headline chunky pulse">Connecting...</h1></div>;
+  if (!s) return <div className="start-screen"><Curtain /><h1 className="headline pulse">Connecting...</h1></div>;
 
   return (
     <div className="host" onClick={audioOn ? undefined : onAudio}>
+      <Curtain />
       {s.phase === "lobby" ? <Lobby s={s} code={code} /> : <Game s={s} room={room} code={code} />}
       <div className="reactions">
         {room.reactions.map((r) => (
@@ -93,14 +96,14 @@ function Lobby({ s, code }: { s: GameView; code: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const joinUrl = `${location.origin}/?code=${code}`;
   useEffect(() => {
-    if (canvas.current) QRCode.toCanvas(canvas.current, joinUrl, { width: 220, margin: 1, color: { dark: "#1a1033", light: "#ffffff" } });
+    if (canvas.current) QRCode.toCanvas(canvas.current, joinUrl, { width: 220, margin: 1, color: { dark: "#1a0306", light: "#ffffff" } });
   }, [joinUrl]);
   const packs = s.settings.packs.map((p) => PACKS.find((x) => x.id === p)?.name ?? "Custom").join(", ");
   return (
     <>
       <div className="host-top">
         <div />
-        <h1 className="logo chunky">Reprise<span>!</span></h1>
+        <Marquee code={code} />
         <div />
       </div>
       <div className="lobby">
@@ -108,16 +111,16 @@ function Lobby({ s, code }: { s: GameView; code: string }) {
           <div className="kicker">Grab your phone and go to</div>
           <div className="url">{location.host}</div>
           <div className="kicker">and enter the room code</div>
-          <h2 className="code chunky">{code}</h2>
+          <h2 className="code">{code}</h2>
           <canvas ref={canvas} />
           <div className="muted" style={{ fontSize: "1.2vw", fontWeight: 800 }}>or scan to join</div>
         </div>
         <div className="stack" style={{ minHeight: 0 }}>
           <div className="teams-cols">
             {([0, 1] as TeamId[]).map((t) => (
-              <div key={t} className="panel team-col" style={{ borderTop: `1vw solid ${s.teams[t].color}` }}>
-                <h2 className="chunky">{s.teams[t].name}</h2>
-                {teamMembers(s, t).length === 0 && <div className="muted" style={{ fontSize: "1.4vw", fontWeight: 800 }}>Waiting for singers...</div>}
+              <div key={t} className="panel team-col">
+                <h2 style={{ color: s.teams[t].color }}>{s.teams[t].name}</h2>
+                {teamMembers(s, t).length === 0 && <div className="muted" style={{ fontSize: "1.3vw", fontWeight: 700 }}>Waiting for singers...</div>}
                 {teamMembers(s, t).map((p) => (
                   <div key={p.id} className={`member${p.connected ? "" : " offline"}`}>
                     <Avatar color={p.color} hat={p.hat} size={52} />
@@ -129,7 +132,7 @@ function Lobby({ s, code }: { s: GameView; code: string }) {
               </div>
             ))}
           </div>
-          <div className="panel" style={{ padding: "1vw 1.4vw", fontSize: "1.3vw", fontWeight: 800 }}>
+          <div className="panel rules-strip">
             <span className="muted">Rules: </span>sing at least <b>{s.settings.minWords} words</b> with the tune,{" "}
             <b>{s.settings.singSeconds} seconds</b> to start a song. Packs: <b>{packs}</b>
             {s.customCardCount > 0 && <> (+{s.customCardCount} custom cards)</>}.
@@ -151,14 +154,14 @@ function Game({ s, room, code }: { s: GameView; room: RoomConn; code: string }) 
   return (
     <>
       <div className="host-top">
-        <TeamCard s={s} t={0} active={active === 0} />
-        <div className="room-chip">Join at {location.host}<br /><b>{code}</b></div>
-        <TeamCard s={s} t={1} active={active === 1} right />
+        <TeamCard s={s} t={0} active={active} />
+        <Marquee code={code} small />
+        <TeamCard s={s} t={1} active={active} right />
       </div>
       <div className="stage">
         <div className="panel stage-main">
           <StageMain s={s} now={clockNow(s, room.now())} />
-          {s.paused && <div className="overlay"><h1 className="headline chunky">Paused</h1></div>}
+          {s.paused && <div className="overlay"><h1 className="headline">Paused</h1></div>}
         </div>
         <div className="panel stage-side">
           <SidePanel s={s} />
@@ -172,15 +175,19 @@ function Game({ s, room, code }: { s: GameView; room: RoomConn; code: string }) 
   );
 }
 
-function TeamCard({ s, t, active, right }: { s: GameView; t: TeamId; active: boolean; right?: boolean }) {
+function TeamCard({ s, t, active, right }: { s: GameView; t: TeamId; active: TeamId | null; right?: boolean }) {
   const team = s.teams[t];
   const total = s.board.length - 1;
+  const state = active === null ? "" : active === t ? " on" : " off";
+  const won = s.stats.teams[t].roundsWon;
   return (
-    <div className={`panel team-card${right ? " right" : ""}${active ? " active" : ""}`} style={{ background: `linear-gradient(${right ? 270 : 90}deg, ${team.color}55, var(--panel) 60%)` }}>
+    <div className={`panel team-card${right ? " right" : ""}${state}`}>
+      {active === t && <span className="on-stage pop">ON STAGE</span>}
+      <span className="swatch-bar" style={{ background: team.color }} />
       <div style={{ minWidth: 0 }}>
-        <h2 className="chunky">{team.name}</h2>
+        <h2 style={{ color: team.color }}>{team.name}</h2>
         <div className="score">
-          {team.position >= total ? "In the Grand Finale!" : `Space ${team.position} of ${total}`} · {s.stats.teams[t].roundsWon} rounds won
+          {team.position >= total ? "In the Grand Finale!" : `Space ${team.position} of ${total}`} · {won} round{won === 1 ? "" : "s"}
         </div>
       </div>
       <div className="faces grow" style={{ justifyContent: right ? "flex-start" : "flex-end" }}>
@@ -199,7 +206,7 @@ function TeamCard({ s, t, active, right }: { s: GameView; t: TeamId; active: boo
 function CaptionBar({ text }: { text: string }) {
   return (
     <div className="panel caption-bar">
-      <span className="mic">🎙️</span>
+      <span className="mic">♪</span>
       <span key={text} className="pop">{text}</span>
     </div>
   );
@@ -208,12 +215,10 @@ function CaptionBar({ text }: { text: string }) {
 function PromptCard({ s, small = false }: { s: GameView; small?: boolean }) {
   const p = s.round?.prompt;
   if (!p) return null;
-  const bg = wordColor(p.color);
   return (
-    <div className="pop">
+    <div className="stack pop" style={{ alignItems: "center", gap: "0.8vw" }}>
       <div className="kicker">{p.isCategory ? "Category" : "Sing a song with the word"}</div>
-      <div className={`color-band chunky ${p.isCategory ? "big-cat" : "big-word"}`}
-        style={{ background: bg, color: "#1a1033", textShadow: "none", fontSize: small ? "5vw" : undefined }}>
+      <div key={p.text} className={`ticket${p.isCategory ? " cat" : ""}${small ? " small" : ""}`} style={{ background: wordColor(p.color) }}>
         {p.text}
       </div>
     </div>
@@ -229,7 +234,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
       return (
         <>
           <div className="kicker">Who sings first?</div>
-          <h1 className="headline chunky">Captains, roll the die!</h1>
+          <h1 className="headline">Captains, roll the die!</h1>
           <div className="row" style={{ gap: "6vw", marginTop: "2vw" }}>
             {([0, 1] as TeamId[]).map((t) => (
               <div key={t} className="stack" style={{ alignItems: "center" }}>
@@ -241,12 +246,12 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
         </>
       );
     case "initiativeResult":
-      return <h1 className="headline chunky pop">{teamName(s.control!)} {verb(teamName(s.control!), "goes", "go")} first!</h1>;
+      return <h1 className="headline pop">{teamName(s.control!)} {verb(teamName(s.control!), "goes", "go")} first!</h1>;
     case "turn":
       return (
         <>
-          <div className="kicker">{teamName(s.control!)}</div>
-          <h1 className="headline chunky">Roll the die!</h1>
+          <TurnBanner s={s} t={s.control!} />
+          <h1 className="headline">Roll the die!</h1>
           <div className="pulse" style={{ marginTop: "2vw" }}><Die value={6} size="10vw" /></div>
           <p className="sub">Captain {nameOf(s.teams[s.control!].captainId)} has it.</p>
         </>
@@ -255,7 +260,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
       return (
         <>
           <Die value={s.lastRoll?.value ?? 1} size="12vw" rolling />
-          <h1 className="headline chunky pop" style={{ marginTop: "2vw" }}>{teamName(s.lastRoll!.team)} rolled a {s.lastRoll?.value}!</h1>
+          <h1 className="headline pop" style={{ marginTop: "2vw" }}>{teamName(s.lastRoll!.team)} rolled a {s.lastRoll?.value}!</h1>
         </>
       );
     case "pickSingers": {
@@ -263,7 +268,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
       return (
         <>
           <div className="kicker">{title}</div>
-          <h1 className="headline chunky">{r?.kind === "pvp" ? "Captains, pick your singer!" : `${teamName(other(r!.startedBy))}, pick one singer!`}</h1>
+          <h1 className="headline">{r?.kind === "pvp" ? "Captains, pick your singer!" : `${teamName(other(r!.startedBy))}, pick one singer!`}</h1>
           <p className="sub">
             {r?.kind === "pvp"
               ? "One singer per team. Only those two may sing this round. No helping!"
@@ -302,28 +307,28 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
       return (
         <>
           <ShowdownBanner s={s} />
+          <TurnBanner s={s} t={r!.turn} />
           <PromptCard s={s} small />
           <div className="row" style={{ gap: "3vw", marginTop: "1.5vw" }}>
             <TimerRing seconds={secs} total={s.settings.singSeconds} size="12vw" />
             <div className="stack" style={{ alignItems: "flex-start", textAlign: "left" }}>
-              <div className="kicker" style={{ color: s.teams[r!.turn].color }}>{teamName(r!.turn)}</div>
               {s.phase === "sing" ? (
-                <h2 className="headline chunky" style={{ fontSize: "3.4vw" }}>
+                <h2 className="headline" style={{ fontSize: "3vw" }}>
                   {singer ? `${nameOf(singer)}, find a song!` : "Find a song!"}
                 </h2>
               ) : (
                 <>
                   <div className="row">
                     <Avatar color={s.players[r!.pendingPlayerId ?? ""]?.color ?? "#fff"} hat={s.players[r!.pendingPlayerId ?? ""]?.hat ?? "none"} size={90} singing />
-                    <h2 className="headline chunky" style={{ fontSize: "3vw" }}>{teamName(r!.turn)} {verb(teamName(r!.turn), "has", "have")} a song!</h2>
+                    <h2 className="headline" style={{ fontSize: "2.6vw" }}>{teamName(r!.turn)} {verb(teamName(r!.turn), "has", "have")} a song!</h2>
                   </div>
                   <div className="sub">
-                    Sing it! {teamName(other(r!.turn))}: accept or nope?
+                    {teamName(other(r!.turn))}: accept or nope?
                     {r!.judgeDeadline ? ` Auto-accept in ${Math.ceil(Math.max(0, r!.judgeDeadline - now) / 1000)}...` : ""}
                   </div>
                 </>
               )}
-              <div className="sub" style={{ fontSize: "1.4vw" }}>At least {s.settings.minWords} words, with the tune.</div>
+              <div className="sub" style={{ fontSize: "1.2vw" }}>{s.settings.minWords}+ words, sung with the tune</div>
             </div>
           </div>
         </>
@@ -334,7 +339,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
       return (
         <>
           <div className="kicker">{res.reason === "stumped" ? "Stumped!" : res.reason === "speedFailed" ? "Out of time!" : "So close!"}</div>
-          <h1 className="headline chunky pop">{teamName(res.winner)} {verb(teamName(res.winner), "wins", "win")} the round!</h1>
+          <h1 className="headline pop">{teamName(res.winner)} {verb(teamName(res.winner), "wins", "win")} the round!</h1>
           <p className="sub">{r!.songs.length} song{r!.songs.length === 1 ? "" : "s"} this round. {teamName(res.winner)} takes the die.</p>
         </>
       );
@@ -344,7 +349,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
         <>
           <div className="spotlight" />
           <div className="kicker">Grand Finale</div>
-          <h1 className="headline chunky pop">{teamName(r!.finale!.team)} {verb(teamName(r!.finale!.team), "is", "are")} one step from glory!</h1>
+          <h1 className="headline pop">{teamName(r!.finale!.team)} {verb(teamName(r!.finale!.team), "is", "are")} one step from glory!</h1>
           <p className="sub">{teamName(other(r!.finale!.team))} {verb(teamName(other(r!.finale!.team)), "is", "are")} choosing their word...</p>
         </>
       );
@@ -358,7 +363,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
             <TimerRing seconds={secs} total={s.settings.speedSeconds} size="10vw" />
             <div style={{ textAlign: "left" }}>
               <div className="kicker">Speed round · {s.settings.finaleWords} words each, all different songs</div>
-              <h1 className="headline chunky" style={{ fontSize: "3.2vw" }}>
+              <h1 className="headline" style={{ fontSize: "3.2vw" }}>
                 {s.phase === "speed" ? `${teamName(r!.finale!.team)}, sing them all!` : `${teamName(other(r!.finale!.team))}, any objections?`}
               </h1>
             </div>
@@ -379,7 +384,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
         <>
           <div className="spotlight" />
           <div className="kicker">Encore! Encore!</div>
-          <h1 className="headline chunky pop" style={{ color: s.winner !== null ? s.teams[s.winner].color : undefined }}>
+          <h1 className="headline pop" style={{ color: s.winner !== null ? s.teams[s.winner].color : undefined }}>
             {s.winner !== null ? `${teamName(s.winner)} ${verb(teamName(s.winner), "wins", "win")}!` : "Game over"}
           </h1>
           <div className="awards">
@@ -404,6 +409,32 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
 }
 
 const other = (t: TeamId): TeamId => (t === 0 ? 1 : 0);
+const possessive = (name: string) => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
+
+/** The house: velvet curtain and a gold-fringed valance. */
+function Curtain() {
+  return <><div className="curtain" /><div className="valance" /></>;
+}
+
+/** The marquee sign with the room code. */
+function Marquee({ code, small = false }: { code: string; small?: boolean }) {
+  return (
+    <div className="marquee" style={small ? { fontSize: "2.6vw" } : undefined}>
+      <h1 className="logo">REPRISE!</h1>
+      <div className="room-code">{small ? <>{location.host} · </> : "ROOM "}<b>{code}</b></div>
+    </div>
+  );
+}
+
+/** "THE CROONERS' TURN" in the team's color. */
+function TurnBanner({ s, t }: { s: GameView; t: TeamId }) {
+  const team = s.teams[t];
+  return (
+    <div key={t} className="turn-banner pop" style={{ color: team.color }}>
+      <span className="dot" style={{ background: team.color }} />{possessive(team.name)} turn
+    </div>
+  );
+}
 
 /** Reminds everyone who may sing on a 1 v 1 or ALL v 1 space. */
 function ShowdownBanner({ s }: { s: GameView }) {
@@ -441,9 +472,9 @@ function SidePanel({ s }: { s: GameView }) {
   const r = s.round;
   return (
     <>
-      <h3 className="chunky">This round</h3>
+      <h3>This round</h3>
       {!r || r.songs.length === 0 ? (
-        <div className="muted" style={{ fontWeight: 800, fontSize: "1.1vw" }}>Songs sung this round show up here.</div>
+        <div className="muted" style={{ fontWeight: 700, fontSize: "1.05vw" }}>Songs sung this round show up here.</div>
       ) : (
         <ul className="songs">
           {r.songs.slice(-9).map((song, i) => (
@@ -455,8 +486,8 @@ function SidePanel({ s }: { s: GameView }) {
         </ul>
       )}
       <div className="grow" />
-      <div className="muted" style={{ fontSize: "1vw", fontWeight: 800 }}>
-        {s.settings.minWords}+ words · {s.settings.singSeconds}s clock · Card {s.cardsUsed}
+      <div className="side-foot">
+        Card {s.cardsUsed} · {s.settings.singSeconds}s clock
       </div>
     </>
   );
@@ -486,7 +517,7 @@ function Board({ s }: { s: GameView }) {
           <div key={k} className={`tile ${sp.type}`} style={sp.type === "word" ? { background: wordColor(sp.color) } : undefined}>
             {label}
             {([0, 1] as TeamId[]).map((t) =>
-              shown[t] === idx ? <span key={t} className={`token t${t} hop`} style={{ background: s.teams[t].color }} /> : null,
+              shown[t] === idx ? <span key={t} className={`token t${t} hop`} style={{ background: s.teams[t].color, ["--c" as string]: s.teams[t].color }} /> : null,
             )}
           </div>
         );

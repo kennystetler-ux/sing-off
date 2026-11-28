@@ -6,15 +6,15 @@ export function Avatar({ color, hat, size = 64, singing = false, dim = false }: 
 }) {
   return (
     <svg className={`avatar${singing ? " singing" : ""}`} width={size} height={size * 1.1} viewBox="0 0 100 110" style={{ opacity: dim ? 0.4 : 1 }} aria-hidden>
-      <circle cx="50" cy="66" r="34" fill={color} stroke="#1a1033" strokeWidth="4" />
-      <circle cx="38" cy="60" r="5" fill="#1a1033" />
-      <circle cx="62" cy="60" r="5" fill="#1a1033" />
+      <circle cx="50" cy="66" r="34" fill={color} stroke="#1a0306" strokeWidth="4" />
+      <circle cx="38" cy="60" r="5" fill="#1a0306" />
+      <circle cx="62" cy="60" r="5" fill="#1a0306" />
       <circle cx="40" cy="58" r="1.6" fill="#fff" />
       <circle cx="64" cy="58" r="1.6" fill="#fff" />
       {singing ? (
-        <ellipse cx="50" cy="81" rx="8" ry="10" fill="#1a1033" />
+        <ellipse cx="50" cy="81" rx="8" ry="10" fill="#1a0306" />
       ) : (
-        <path d="M38 76 Q50 88 62 76" fill="none" stroke="#1a1033" strokeWidth="4" strokeLinecap="round" />
+        <path d="M38 76 Q50 88 62 76" fill="none" stroke="#1a0306" strokeWidth="4" strokeLinecap="round" />
       )}
       <circle cx="28" cy="74" r="5" fill="#ff8fab" opacity="0.6" />
       <circle cx="72" cy="74" r="5" fill="#ff8fab" opacity="0.6" />
@@ -24,7 +24,7 @@ export function Avatar({ color, hat, size = 64, singing = false, dim = false }: 
 }
 
 function HatShape({ hat }: { hat: string }) {
-  const ink = "#1a1033";
+  const ink = "#1a0306";
   switch (hat) {
     case "party":
       return (
