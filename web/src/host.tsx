@@ -4,9 +4,11 @@ import QRCode from "qrcode";
 import "./common/style.css";
 import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
 import { Avatar } from "./common/Avatar";
-import { Die, TimerRing, teamMembers, wordColor, clockNow, verb } from "./common/ui";
+import { TimerRing, teamMembers, wordColor, clockNow, verb } from "./common/ui";
 import { sfx, unlockAudio, announce } from "./common/sound";
 import { layoutTrack, offsetPolyline, toPathD, truncate, type Pt } from "./common/track";
+import { Die3D, THROW_MS } from "./common/Die3D";
+import { Confetti, Graffiti, Stamp, pickCheer, useMoments, type Moment } from "./common/fx";
 import { PACKS } from "../../shared/deck";
 import type { GameView, TeamId } from "../../shared/types";
 
@@ -155,17 +157,21 @@ function Game({ s, room, code }: { s: GameView; room: RoomConn; code: string }) 
   const stageRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
+  const moments = useMoments(s);
+  useMomentSounds(moments);
+  const has = (k: Moment["kind"]) => moments.some((m) => m.kind === k);
   return (
     <>
       <div className="host-top">
         <TeamCard s={s} t={0} active={active} />
-        <Marquee code={code} small />
+        <Marquee code={code} small flash={has("finale") || has("win")} />
         <TeamCard s={s} t={1} active={active} right />
       </div>
       <div className="stage" ref={stageRef}>
         <Track s={s} stage={stageRef} main={mainRef} side={sideRef} />
-        <div className="panel stage-main" ref={mainRef}>
+        <div className={`panel stage-main${has("rejected") ? " shake-hard" : ""}`} ref={mainRef}>
           <StageMain s={s} now={clockNow(s, room.now())} />
+          <MomentLayer s={s} moments={moments} />
           {s.paused && <div className="overlay"><h1 className="headline">Paused</h1></div>}
         </div>
         <div className="panel stage-side" ref={sideRef}>
@@ -173,8 +179,72 @@ function Game({ s, room, code }: { s: GameView; room: RoomConn; code: string }) 
         </div>
       </div>
       <CaptionBar text={s.caption} />
+      <ConfettiLayer s={s} moments={moments} />
     </>
   );
+}
+
+/** Viewport width percentage in px (the 3D die is sized in px). */
+const vw = (n: number) => (window.innerWidth * n) / 100;
+
+const ROUND_STAMP = { stumped: "STUMPED!", speedFailed: "OUT OF TIME!", finaleFailed: "SO CLOSE!" } as const;
+
+/** Graffiti and stamps over the main panel. */
+function MomentLayer({ s, moments }: { s: GameView; moments: Moment[] }) {
+  if (moments.length === 0) return null;
+  return (
+    <div className="moment-layer">
+      {moments.map((m) => {
+        const color = s.teams[m.team].color;
+        switch (m.kind) {
+          case "accepted":
+            return <Graffiti key={m.id} text={pickCheer(m.id)} sub={m.name} color={color} rotate={m.id % 2 ? -7 : 5} life={2300} />;
+          case "rejected":
+            return <Stamp key={m.id} text="NOPE!" />;
+          case "roundOver":
+            return <Stamp key={m.id} text={ROUND_STAMP[m.reason ?? "stumped"]} size="6vw" life={2600} />;
+          case "finale":
+            return <Stamp key={m.id} text="GRAND FINALE" tone="gold" size="5.4vw" life={2400} />;
+          case "win":
+            return <Graffiti key={m.id} text={`${s.teams[m.team].name.toUpperCase()} WIN!`} color={color} size="6.4vw" rotate={-5} life={5000} />;
+        }
+      })}
+    </div>
+  );
+}
+
+/** Confetti over the whole screen for round and game wins, from the winning team's side. */
+function ConfettiLayer({ s, moments }: { s: GameView; moments: Moment[] }) {
+  const bursts = moments.filter((m) => m.kind === "roundOver" || m.kind === "win" || m.kind === "finale");
+  if (bursts.length === 0) return null;
+  return (
+    <div className="confetti-layer">
+      {bursts.map((m) => {
+        const colors = [s.teams[m.team].color, "#f2c14e", "#ffe39a", "#fff3dc"];
+        const side = m.team === 0 ? 18 : 82;
+        if (m.kind === "win") {
+          return [18, 50, 82].map((x, i) => <Confetti key={`${m.id}-${i}`} colors={colors} x={x} y={i === 1 ? 45 : 12} count={90} spread={1.3} />);
+        }
+        if (m.kind === "finale") return <Confetti key={m.id} colors={["#f2c14e", "#ffe39a", "#fff3dc"]} x={50} y={14} count={60} />;
+        return <Confetti key={m.id} colors={colors} x={side} y={12} count={80} />;
+      })}
+    </div>
+  );
+}
+
+/** One sound per new moment. */
+function useMomentSounds(moments: Moment[]) {
+  const heard = useRef(new Set<number>());
+  useEffect(() => {
+    for (const m of moments) {
+      if (heard.current.has(m.id)) continue;
+      heard.current.add(m.id);
+      if (m.kind === "accepted") sfx.spray();
+      else if (m.kind === "rejected" || m.kind === "roundOver") { sfx.stamp(); if (m.kind === "roundOver") setTimeout(sfx.pop, 250); }
+      else if (m.kind === "win") { sfx.spray(); sfx.pop(); setTimeout(sfx.pop, 400); }
+      else if (m.kind === "finale") { sfx.stamp(); sfx.pop(); }
+    }
+  }, [moments]);
 }
 
 function TeamCard({ s, t, active, right }: { s: GameView; t: TeamId; active: TeamId | null; right?: boolean }) {
@@ -240,7 +310,11 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
           <div className="row" style={{ gap: "6vw", marginTop: "2vw" }}>
             {([0, 1] as TeamId[]).map((t) => (
               <div key={t} className="stack" style={{ alignItems: "center" }}>
-                <Die value={s.initiative[t]} size="9vw" rolling={s.initiative[t] !== null} />
+                <div style={{ height: "11vw", display: "grid", alignItems: "end" }}>
+                  {s.initiative[t] === null
+                    ? <Die3D value={1} size={vw(7)} idle dim />
+                    : <Die3D key={`i${s.seq}-${t}-${s.initiative[t]}`} value={s.initiative[t]!} size={vw(7)} from="drop" height={vw(6)} />}
+                </div>
                 <div className="sub" style={{ color: s.teams[t].color }}>{teamName(t)}</div>
               </div>
             ))}
@@ -254,15 +328,20 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
         <>
           <TurnBanner s={s} t={s.control!} />
           <h1 className="headline">Roll the die!</h1>
-          <div className="pulse" style={{ marginTop: "2vw" }}><Die value={6} size="10vw" /></div>
+          <div style={{ margin: "2.4vw 0 1.4vw" }}><Die3D value={5} size={vw(7)} idle /></div>
           <p className="sub">Captain {nameOf(s.teams[s.control!].captainId)} has it.</p>
         </>
       );
     case "moving":
       return (
         <>
-          <Die value={s.lastRoll?.value ?? 1} size="12vw" rolling />
-          <h1 className="headline pop" style={{ marginTop: "2vw" }}>{teamName(s.lastRoll!.team)} rolled a {s.lastRoll?.value}!</h1>
+          <div className="dice-floor">
+            <Die3D key={`roll-${s.phaseEndsAt}`} value={s.lastRoll?.value ?? 1} size={vw(8)}
+              from={s.lastRoll!.team === 0 ? "left" : "right"} travel={vw(24)} height={vw(11)} />
+          </div>
+          <h1 className="headline pop" style={{ marginTop: "2vw", animationDelay: `${THROW_MS - 150}ms` }}>
+            {teamName(s.lastRoll!.team)} rolled a {s.lastRoll?.value}!
+          </h1>
         </>
       );
     case "pickSingers": {
@@ -372,7 +451,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
           </div>
           <ul className="checklist">
             {r!.finale!.items.map((it, i) => (
-              <li key={i} className={it.checked ? "done" : ""}>
+              <li key={`${i}-${it.checked}`} className={it.checked ? "done pop" : ""}>
                 <span className="box">{it.checked ? "✓" : ""}</span>
                 <span>{it.isCategory ? `Category: ${it.label}` : it.label}</span>
               </li>
@@ -419,9 +498,9 @@ function Curtain() {
 }
 
 /** The marquee sign with the room code. */
-function Marquee({ code, small = false }: { code: string; small?: boolean }) {
+function Marquee({ code, small = false, flash = false }: { code: string; small?: boolean; flash?: boolean }) {
   return (
-    <div className="marquee" style={small ? { fontSize: "2.6vw" } : undefined}>
+    <div className={`marquee${flash ? " flash" : ""}`} style={small ? { fontSize: "2.6vw" } : undefined}>
       <h1 className="logo">REPRISE!</h1>
       <div className="room-code">{small ? <>{location.host} · </> : "ROOM "}<b>{code}</b></div>
     </div>
@@ -594,13 +673,17 @@ function Track({ s, stage, main, side }: {
   );
 }
 
-/** Walks each token one space at a time toward its real position. */
+/** Walks each token one space at a time toward its real position, after the thrown die lands. */
 function useSteppedPositions(s: GameView): [number, number] {
   const [shown, setShown] = useState<[number, number]>([s.teams[0].position, s.teams[1].position]);
   const target0 = s.teams[0].position;
   const target1 = s.teams[1].position;
+  const phase = useRef(s.phase);
+  phase.current = s.phase;
   useEffect(() => {
+    const startAt = Date.now() + (phase.current === "moving" ? THROW_MS : 0);
     const t = setInterval(() => {
+      if (Date.now() < startAt) return;
       setShown(([a, b]) => {
         if (a === target0 && b === target1) return [a, b];
         const na = a === target0 ? a : a + Math.sign(target0 - a);
@@ -628,7 +711,11 @@ function useCues(room: RoomConn, audioOn: boolean) {
     if (!s || !p || !audioOn) return;
     if (Object.keys(s.players).length > Object.keys(p.players).length) sfx.join();
     if (s.phase !== p.phase) {
-      if (s.phase === "moving") sfx.roll();
+      if (s.phase === "moving") {
+        sfx.roll();
+        // In time with the die's three bounces (see Die3D).
+        [0.3, 0.58, 0.78].forEach((t, i) => setTimeout(() => sfx.bounce(i), t * THROW_MS));
+      }
       if (s.phase === "reveal") sfx.reveal();
       if (s.phase === "finalePick") sfx.drumroll();
       if (s.phase === "speed" && p.phase !== "speedConfirm") sfx.fanfare();

@@ -10,7 +10,7 @@ import {
 } from "./types";
 
 export const MAX_PLAYERS = 40;
-const MOVE_BASE_MS = 1200;
+const MOVE_BASE_MS = 2300; // the TV throws the die (1.7 s) before tokens walk
 const MOVE_STEP_MS = 320;
 const REVEAL_MS = 3500;
 const ROUND_OVER_MS = 5000;

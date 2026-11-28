@@ -4,6 +4,7 @@ import "./common/style.css";
 import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
 import { Avatar } from "./common/Avatar";
 import { Die, teamMembers, wordColor, clockNow, verb } from "./common/ui";
+import { Confetti, Graffiti, Stamp, pickCheer, useMoments } from "./common/fx";
 import { canCaptain, canJudge, isVip } from "../../shared/engine";
 import { PACKS } from "../../shared/deck";
 import { REACTIONS, isRoomCode, type ClientAction } from "../../shared/protocol";
@@ -171,9 +172,25 @@ function Controller({ s, you, room, profile, setProfile, onLeave }: {
   const vip = isVip(s, you);
   const [sheet, setSheet] = useState(false);
   useBuzzOnMyMoment(s, you);
+  // Your team's big moments: a song accepted or rejected, a round or the game won.
+  const myTeam = s.players[you]?.team ?? null;
+  const moments = useMoments(s, (m) => myTeam !== null && m.team === myTeam && m.kind !== "finale");
+  useEffect(() => {
+    if (moments.some((m) => m.kind === "accepted" || m.kind === "win") && "vibrate" in navigator) navigator.vibrate([60, 40, 120]);
+  }, [moments]);
+  const color = myTeam !== null ? s.teams[myTeam].color : "#f2c14e";
 
   return (
-    <div className="phone">
+    <div className={`phone${moments.some((m) => m.kind === "rejected") ? " shake-hard" : ""}`}>
+      {moments.length > 0 && (
+        <div className="phone-moment">
+          {moments.map((m) =>
+            m.kind === "accepted" ? <Graffiti key={m.id} text={pickCheer(m.id)} color={color} size="12vw" rotate={-6} life={2400} />
+              : m.kind === "rejected" ? <Stamp key={m.id} text="NOPE!" size="20vw" life={1300} />
+              : <Confetti key={m.id} colors={[color, "#f2c14e", "#ffe39a", "#fff3dc"]} x={50} y={30} count={m.kind === "win" ? 110 : 70} spread={1.4} />,
+          )}
+        </div>
+      )}
       <MeRow s={s} you={you} onVip={vip && s.phase !== "lobby" ? () => setSheet(true) : undefined} />
       {s.phase === "lobby" ? (
         <Lobby s={s} you={you} act={act} profile={profile} setProfile={setProfile} onLeave={onLeave} />

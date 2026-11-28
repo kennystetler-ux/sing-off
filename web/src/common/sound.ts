@@ -37,7 +37,33 @@ function noise(start: number, dur: number, vol = 0.1) {
   src.start(t0);
 }
 
+/** Filtered noise: an aerosol can's hiss. */
+function hiss(start: number, dur: number, vol = 0.08) {
+  if (!ctx) return;
+  const t0 = ctx.currentTime + start;
+  const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = 5200;
+  filter.Q.value = 0.8;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.04);
+  gain.gain.setValueAtTime(vol, t0 + dur - 0.08);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.buffer = buf;
+  src.connect(filter).connect(gain).connect(ctx.destination);
+  src.start(t0);
+}
+
 export const sfx = {
+  spray: () => { hiss(0, 0.5, 0.09); hiss(0.6, 0.18, 0.05); },
+  stamp: () => { tone(90, 0, 0.18, "sine", 0.35, 50); noise(0, 0.08, 0.2); },
+  bounce: (i: number) => { tone(180 - i * 25, 0, 0.06, "triangle", 0.14 - i * 0.03); noise(0, 0.03, 0.08 - i * 0.02); },
+  pop: () => { for (let i = 0; i < 5; i++) tone(700 + Math.random() * 900, i * 0.04, 0.05, "triangle", 0.06); },
   join: () => { tone(660, 0, 0.08, "triangle"); tone(990, 0.08, 0.12, "triangle"); },
   tick: () => tone(1200, 0, 0.05, "square", 0.06),
   warn: () => tone(880, 0, 0.12, "square", 0.1),
