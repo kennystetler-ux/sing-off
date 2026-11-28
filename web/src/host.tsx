@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import QRCode from "qrcode";
 import "./common/style.css";
@@ -6,6 +6,7 @@ import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./c
 import { Avatar } from "./common/Avatar";
 import { Die, TimerRing, teamMembers, wordColor, clockNow, verb } from "./common/ui";
 import { sfx, unlockAudio, announce } from "./common/sound";
+import { layoutTrack, offsetPolyline, toPathD, truncate, type Pt } from "./common/track";
 import { PACKS } from "../../shared/deck";
 import type { GameView, TeamId } from "../../shared/types";
 
@@ -151,6 +152,9 @@ function Game({ s, room, code }: { s: GameView; room: RoomConn; code: string }) 
   const timed = ["sing", "judge", "speed", "speedConfirm", "reveal"].includes(s.phase);
   useTicker(timed, 100);
   const active: TeamId | null = r && ["sing", "judge", "speed", "speedConfirm"].includes(s.phase) ? r.turn : s.control;
+  const stageRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
   return (
     <>
       <div className="host-top">
@@ -158,19 +162,17 @@ function Game({ s, room, code }: { s: GameView; room: RoomConn; code: string }) 
         <Marquee code={code} small />
         <TeamCard s={s} t={1} active={active} right />
       </div>
-      <div className="stage">
-        <div className="panel stage-main">
+      <div className="stage" ref={stageRef}>
+        <Track s={s} stage={stageRef} main={mainRef} side={sideRef} />
+        <div className="panel stage-main" ref={mainRef}>
           <StageMain s={s} now={clockNow(s, room.now())} />
           {s.paused && <div className="overlay"><h1 className="headline">Paused</h1></div>}
         </div>
-        <div className="panel stage-side">
+        <div className="panel stage-side" ref={sideRef}>
           <SidePanel s={s} />
         </div>
       </div>
-      <div className="stack" style={{ gap: "0.8vw" }}>
-        <Board s={s} />
-        <CaptionBar text={s.caption} />
-      </div>
+      <CaptionBar text={s.caption} />
     </>
   );
 }
@@ -340,7 +342,7 @@ function StageMain({ s, now }: { s: GameView; now: number }) {
         <>
           <div className="kicker">{res.reason === "stumped" ? "Stumped!" : res.reason === "speedFailed" ? "Out of time!" : "So close!"}</div>
           <h1 className="headline pop">{teamName(res.winner)} {verb(teamName(res.winner), "wins", "win")} the round!</h1>
-          <p className="sub">{r!.songs.length} song{r!.songs.length === 1 ? "" : "s"} this round. {teamName(res.winner)} takes the die.</p>
+          <p className="sub">{r!.songs.length} song{r!.songs.length === 1 ? "" : "s"} this round. {teamName(res.winner)} {verb(teamName(res.winner), "takes", "take")} the die.</p>
         </>
       );
     }
@@ -495,31 +497,97 @@ function SidePanel({ s }: { s: GameView }) {
 
 // ------------------------------------------------------------------ board
 
-function Board({ s }: { s: GameView }) {
-  const n = s.board.length;
-  const rows = 3;
-  const cols = Math.ceil(n / rows);
+/** Where the stage panels sit, so the board can wind through the gaps between them. */
+interface StageBox { w: number; h: number; mainR: number; mainB: number; sideL: number; sideR: number; sideT: number }
+
+function useStageBox(stage: RefObject<HTMLDivElement | null>, main: RefObject<HTMLDivElement | null>, side: RefObject<HTMLDivElement | null>) {
+  const [box, setBox] = useState<StageBox | null>(null);
+  // A plain effect, not a layout effect: the panels' refs attach after this component's layout effects run.
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const measure = () => {
+      if (!main.current || !side.current) return;
+      const r = el.getBoundingClientRect();
+      const m = main.current.getBoundingClientRect();
+      const sd = side.current.getBoundingClientRect();
+      setBox({ w: r.width, h: r.height, mainR: m.right - r.left, mainB: m.bottom - r.top, sideL: sd.left - r.left, sideR: sd.right - r.left, sideT: sd.top - r.top });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [stage, main, side]);
+  return box;
+}
+
+/**
+ * The route: START at the bottom left, along the bottom under the main panel, up between
+ * the panels, over the top of "This round", and down its right side to the Grand Finale.
+ */
+function windingPath(b: StageBox): Pt[] {
+  const gutter = b.h - b.mainB;
+  const yBottom = b.mainB + gutter / 2;
+  const yTop = b.sideT / 2;
+  const xGap = (b.mainR + b.sideL) / 2;
+  const xRight = (b.sideR + b.w) / 2;
+  return [
+    { x: gutter * 0.62, y: yBottom },
+    { x: xGap, y: yBottom },
+    { x: xGap, y: yTop },
+    { x: xRight, y: yTop },
+    { x: xRight, y: yBottom },
+  ];
+}
+
+const TILE_LABEL: Record<string, string> = { start: "START", category: "CAT", pvp: "1 v 1", tvp: "ALL v 1", finale: "★" };
+
+function Track({ s, stage, main, side }: {
+  s: GameView; stage: RefObject<HTMLDivElement | null>; main: RefObject<HTMLDivElement | null>; side: RefObject<HTMLDivElement | null>;
+}) {
+  const box = useStageBox(stage, main, side);
   const shown = useSteppedPositions(s);
-  const cells: (number | null)[] = [];
-  for (let row = 0; row < rows; row++) {
-    for (let c = 0; c < cols; c++) {
-      const idx = row * cols + (row % 2 === 0 ? c : cols - 1 - c);
-      cells.push(idx < n ? idx : null);
-    }
-  }
+  if (!box) return <div className="track" />;
+  const path = windingPath(box);
+  const n = s.board.length;
+  const geo = layoutTrack(path, n);
+  const gutter = box.h - box.mainB;
+  const ts = Math.min(geo.spacing * 0.8, gutter * 0.72);
+  const half = ts / 2;
+  const trailOffset = half + ts * 0.16;
+  const roadHalf = half + ts * 0.3;
+  const roadD = toPathD(path);
   return (
-    <div className="panel board" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
-      {cells.map((idx, k) => {
-        if (idx === null) return <div key={k} />;
-        const sp = s.board[idx];
-        const label = sp.type === "start" ? "START" : sp.type === "finale" ? "GRAND FINALE" : sp.type === "category" ? "CAT" : sp.type === "pvp" ? "1 v 1" : sp.type === "tvp" ? "ALL v 1" : "";
+    <div className="track" style={{ "--ts": `${ts}px` } as CSSProperties}>
+      <svg aria-hidden>
+        <path d={roadD} className="road-edge" strokeWidth={roadHalf * 2 + 4} />
+        <path d={roadD} className="road" strokeWidth={roadHalf * 2} />
+        {([0, 1] as TeamId[]).map((t) => {
+          const trail = offsetPolyline(truncate(path, geo.cum[shown[t]] ?? 0), t === 0 ? trailOffset : -trailOffset);
+          return trail.length > 1 ? (
+            <path key={t} d={toPathD(trail)} className="trail" style={{ stroke: s.teams[t].color, "--c": s.teams[t].color } as CSSProperties} />
+          ) : null;
+        })}
+      </svg>
+      {s.board.map((sp, i) => {
+        const p = geo.tiles[i];
+        const scale = sp.type === "finale" ? 1.55 : sp.type === "start" ? 1.2 : 1;
+        const reached = shown[0] >= i || shown[1] >= i;
         return (
-          <div key={k} className={`tile ${sp.type}`} style={sp.type === "word" ? { background: wordColor(sp.color) } : undefined}>
-            {label}
-            {([0, 1] as TeamId[]).map((t) =>
-              shown[t] === idx ? <span key={t} className={`token t${t} hop`} style={{ background: s.teams[t].color, ["--c" as string]: s.teams[t].color }} /> : null,
-            )}
+          <div key={i} className={`tile ${sp.type}${reached ? " reached" : ""}`}
+            style={{ left: p.x, top: p.y, width: ts * scale, height: ts * scale, ...(sp.type === "word" ? { background: wordColor(sp.color) } : {}) }}>
+            {TILE_LABEL[sp.type] ?? ""}
+            {sp.type === "finale" && <small>FINALE</small>}
           </div>
+        );
+      })}
+      {([0, 1] as TeamId[]).map((t) => {
+        const p = geo.tiles[Math.min(shown[t], n - 1)];
+        const off = (t === 0 ? -1 : 1) * ts * 0.3;
+        return (
+          <span key={t} className="token" style={{ left: p.x + off, top: p.y + off, width: ts * 0.52, height: ts * 0.52, "--c": s.teams[t].color } as CSSProperties}>
+            <i key={shown[t]} />
+          </span>
         );
       })}
     </div>

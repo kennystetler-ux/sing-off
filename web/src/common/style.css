@@ -176,15 +176,17 @@ input, textarea, select { font: inherit; }
   background: linear-gradient(var(--gold-hi), var(--gold)); padding: 0.3vw 0.7vw; border-radius: 0.4vw; box-shadow: 0 0.2vw 0 var(--gold-lo); }
 .team-card.right .on-stage { left: auto; right: 1.4vw; }
 
-.stage { position: relative; display: grid; grid-template-columns: 1fr 22vw; gap: 1.4vw; min-height: 0; }
-.stage-main { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vw; text-align: center; padding: 2vw; overflow: hidden; }
+/* The stage leaves gutters (--g) for the board to wind through: under the main panel,
+   between the panels, over "This round" and down its right side. */
+.stage { --g: 4.4vw; position: relative; display: grid; grid-template-columns: 1fr 19vw; column-gap: var(--g); padding: 0 var(--g) var(--g) 0; min-height: 0; }
+.stage-main { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vw; text-align: center; padding: 2vw; overflow: hidden; }
 .stage-main::before { content: ""; position: absolute; inset: -20% 20% 30%; pointer-events: none; background: radial-gradient(50% 70% at 50% 0%, #fff1c41a, transparent 70%); }
 .turn-banner { display: inline-flex; align-items: center; gap: 0.8vw; font: 400 1.5vw/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
 .stage-main .ticket { font-size: 6vw; margin: 0.2vw 0; }
 .stage-main .ticket.cat { font-size: 4vw; }
 .stage-main .ticket.small { font-size: 4.6vw; }
 .stage-main .ticket.small.cat { font-size: 3.2vw; }
-.stage-side { padding: 1.4vw; overflow: hidden; display: flex; flex-direction: column; gap: 0.7vw; }
+.stage-side { position: relative; z-index: 1; margin-top: var(--g); padding: 1.4vw; overflow: hidden; display: flex; flex-direction: column; gap: 0.7vw; }
 .stage-side h3 { margin: 0; font: 400 1.3vw var(--display); color: var(--gold); letter-spacing: 0.04em; }
 .songs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5vw; font-size: 1.15vw; }
 .songs li { display: flex; align-items: center; gap: 0.7vw; padding: 0.55vw 0.8vw; border-radius: 0.6vw; background: var(--raised); font-weight: 700; animation: rise 0.35s ease-out both; }
@@ -202,17 +204,28 @@ input, textarea, select { font: inherit; }
 .caption-bar { display: flex; align-items: center; gap: 1vw; padding: 0.8vw 1.4vw; font-size: 1.5vw; font-weight: 700; min-height: 4.2vw; }
 .caption-bar .mic { color: var(--gold); font-size: 1.7vw; }
 
-.board { display: grid; gap: 0.4vw; padding: 0.8vw 1vw; }
-.tile { position: relative; height: 2.9vw; border-radius: 0.5vw; display: grid; place-items: center;
-  font: 900 0.8vw/1 var(--ui); letter-spacing: 0.06em; color: var(--dark); text-align: center; box-shadow: inset 0 -0.25vw 0 #0003; }
+/* The winding board. Tiles are centered on points along the road; --ts is the tile size. */
+.track { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.track svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.track .road-edge { fill: none; stroke: #f2c14e40; stroke-linejoin: round; stroke-linecap: round; }
+.track .road { fill: none; stroke: #0e0204; stroke-linejoin: round; stroke-linecap: round; }
+.track .trail { fill: none; stroke-width: calc(var(--ts) * 0.09); stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 0.4vw var(--c)); }
+.tile { position: absolute; transform: translate(-50%, -50%); border-radius: calc(var(--ts) * 0.2); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font: 900 calc(var(--ts) * 0.22)/1 var(--ui); letter-spacing: 0.02em; color: var(--dark); text-align: center;
+  box-shadow: inset 0 calc(var(--ts) * -0.08) 0 #0003, 0 0.2vw 0.5vw #0008; filter: saturate(0.65) brightness(0.8); transition: filter 0.5s; }
+.tile.reached { filter: none; }
+.tile.finale { font-size: calc(var(--ts) * 0.42); box-shadow: 0 0 1.4vw #f2c14e88, inset 0 calc(var(--ts) * -0.08) 0 #0003; filter: none; }
+.tile.finale small { font-size: calc(var(--ts) * 0.16); letter-spacing: 0.08em; margin-top: 0.1em; }
+.tile.start { font-size: calc(var(--ts) * 0.2); filter: none; }
+.track .token { position: absolute; transform: translate(-50%, -50%); z-index: 3;
+  transition: left 0.28s cubic-bezier(.3,1.3,.5,1), top 0.28s cubic-bezier(.3,1.3,.5,1); }
+.track .token i { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--c); border: 0.18vw solid var(--dark);
+  box-shadow: 0 0 0.9vw var(--c), 0 0.2vw 0.3vw #000a; animation: hop 0.3s ease-out; }
+@keyframes hop { 45% { transform: translateY(-55%) scale(1.15); } }
 .tile.category { background: var(--ink); }
 .tile.pvp, .tile.tvp { background: var(--gold); }
 .tile.start { background: #4a1a22; color: var(--muted); }
 .tile.finale { background: linear-gradient(var(--gold-hi), var(--gold)); }
-.token { position: absolute; width: 1.6vw; height: 1.6vw; border-radius: 50%; border: 0.2vw solid var(--dark); box-shadow: 0 0 0.9vw var(--c, #fff); z-index: 2; }
-.token.t0 { top: -0.6vw; left: -0.5vw; }
-.token.t1 { bottom: -0.6vw; right: -0.5vw; }
-.token.hop { animation: pop 0.3s; }
 
 .lobby { display: grid; grid-template-columns: 1fr 1.3fr; gap: 1.6vw; height: 100%; min-height: 0; }
 .join-card { padding: 2vw; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vw; text-align: center; }
