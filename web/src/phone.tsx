@@ -475,10 +475,7 @@ function Play({ s, you, act, room }: { s: GameView; you: string; act: (a: Client
             singer && singer !== you ? (
               <Waiting text={`Only ${nameOf(singer)} can sing this one. No helping!`} />
             ) : (
-              <>
-                <button className="btn pink huge pulse" onClick={() => act({ type: "singing" })}>🎤 GOT ONE!</button>
-                <p className="center muted" style={{ fontWeight: 800, margin: 0 }}>Stops the clock. Then sing it for {teamName(other(r!.turn))}: at least {s.settings.minWords} words, with the tune.</p>
-              </>
+              <button className="btn pink huge pulse" onClick={() => act({ type: "singing" })}>🎤 GOT ONE!</button>
             )
           ) : (
             <Waiting text={canJudge(s, you, r!.turn) ? `${teamTurn(r!.turn)} turn. Listen up: you'll judge their song!` : `${teamTurn(r!.turn)} turn. Think of your next song!`} />
