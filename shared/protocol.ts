@@ -10,14 +10,13 @@ export type ClientMessage =
   | { t: "join"; name: string; color: string; hat: Hat; team?: TeamId }
   | { t: "act"; action: ClientAction }
   | { t: "undo" }
-  | { t: "react"; emoji: string }
-  | { t: "ping"; c: number };
+  | { t: "react"; emoji: string };
+// Heartbeats are the plain text "ping"; the room's auto-response answers "pong" without waking it.
 
 export type ServerMessage =
   | { t: "state"; state: GameView; you: string | null; serverNow: number; canUndo: boolean }
   | { t: "error"; message: string }
   | { t: "react"; emoji: string; name: string; color: string }
-  | { t: "pong"; c: number; s: number }
   | { t: "closed"; reason: string };
 
 export const REACTIONS = ["👏", "😂", "🔥", "😱", "🎤", "💯", "🙌", "😬"];

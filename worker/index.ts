@@ -19,6 +19,10 @@ const HISTORY_LIMIT = 15;
 const UNDOABLE = new Set<Action["type"]>([
   "roll", "pickSinger", "singing", "judge", "finalePick", "speedCheck", "speedConfirm", "skipCard", "tick",
 ]);
+/** Who is online is rebuilt from the open sockets whenever the room wakes, so these changes aren't saved. */
+const UNSAVED = new Set<Action["type"]>(["connect", "disconnect"]);
+/** Close codes 4000-4999 tell a screen to stop reconnecting. */
+const CLOSE_ROOM_GONE = 4004;
 
 const ID_RE = /^[A-Za-z0-9_-]{8,48}$/;
 
@@ -27,21 +31,56 @@ function randomCode(): string {
   return Array.from(bytes, (b) => CODE_LETTERS[b % CODE_LETTERS.length]).join("");
 }
 
+/** What a room keeps in storage under "room": one row written per real game change. */
+interface Saved { game: GameState; lastActivity: number }
+
+/**
+ * One game room. Cost rules this class follows (see REALTIME-GUIDE.md):
+ * - Screens hold one hibernatable WebSocket each; the server pushes state, nobody polls.
+ * - "ping" is answered by the runtime's auto-response, so heartbeats never wake the room.
+ * - One storage row per real game change; connects and disconnects aren't saved.
+ * - One alarm at the next real deadline; it is only rewritten when that time changes,
+ *   and it is never set in the past (an alarm in the past fires again at once, forever).
+ */
 export class Room extends DurableObject<Env> {
   private game: GameState | null = null;
   private tokens: Record<string, string> = {};
   private history: { state: GameState; at: number }[] = [];
   private lastActivity = Date.now();
   private lastReaction = new Map<string, number>();
+  /** The alarm time currently set in storage, so an unchanged alarm isn't written again. */
+  private alarmAt: number | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // Answered by the runtime without waking this object or billing a request.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     ctx.blockConcurrencyWhile(async () => {
-      this.game = (await ctx.storage.get<GameState>("state")) ?? null;
+      const saved = await ctx.storage.get<Saved>("room");
+      if (saved) {
+        this.game = saved.game;
+        this.lastActivity = saved.lastActivity;
+      } else {
+        // Rooms saved by the previous version kept these as separate keys.
+        this.game = (await ctx.storage.get<GameState>("state")) ?? null;
+        this.lastActivity = (await ctx.storage.get<number>("lastActivity")) ?? Date.now();
+      }
       this.tokens = (await ctx.storage.get<Record<string, string>>("tokens")) ?? {};
       this.history = (await ctx.storage.get<{ state: GameState; at: number }[]>("history")) ?? [];
-      this.lastActivity = (await ctx.storage.get<number>("lastActivity")) ?? Date.now();
+      this.alarmAt = await ctx.storage.getAlarm();
+      this.syncConnected();
     });
+  }
+
+  /** Marks players online exactly when one of their sockets is open. */
+  private syncConnected() {
+    if (!this.game) return;
+    const online = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment() as Attachment | null;
+      if (att?.playerId && ws.readyState === WebSocket.OPEN) online.add(att.playerId);
+    }
+    for (const p of Object.values(this.game.players)) p.connected = online.has(p.id);
   }
 
   /** Creates the game in this room. Returns false if the code is already taken. */
@@ -66,7 +105,6 @@ export class Room extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
-    if (!this.game) return new Response("No such room", { status: 404 });
     const url = new URL(request.url);
     const role = url.searchParams.get("role") === "host" ? "host" : "player";
     const pid = url.searchParams.get("pid");
@@ -74,20 +112,23 @@ export class Room extends DurableObject<Env> {
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    this.ctx.acceptWebSocket(server);
 
+    // Refusals: accept (non-hibernating, it's about to close), explain, and close with a
+    // "stop" code. A plain 404 looks like a network blip and the screen would retry forever.
+    // The close waits a moment: closing before the handshake finishes makes browsers report
+    // a failed connection (1006) without delivering the message.
+    const refuse = (reason: string, code: number) => {
+      server.accept();
+      this.send(server, { t: "closed", reason });
+      setTimeout(() => server.close(code, reason.slice(0, 100)), 250);
+      return new Response(null, { status: 101, webSocket: client });
+    };
+    if (!this.game) return refuse("This room has closed.", CLOSE_ROOM_GONE);
     if (role === "player") {
-      if (!pid || !token || !ID_RE.test(pid) || !ID_RE.test(token)) {
-        this.send(server, { t: "closed", reason: "Bad player id." });
-        server.close(4000, "bad id");
-        return new Response(null, { status: 101, webSocket: client });
-      }
-      if (this.tokens[pid] && this.tokens[pid] !== token) {
-        this.send(server, { t: "closed", reason: "That seat belongs to another phone." });
-        server.close(4001, "token mismatch");
-        return new Response(null, { status: 101, webSocket: client });
-      }
+      if (!pid || !token || !ID_RE.test(pid) || !ID_RE.test(token)) return refuse("Bad player id.", 4000);
+      if (this.tokens[pid] && this.tokens[pid] !== token) return refuse("That seat belongs to another phone.", 4001);
     }
+    this.ctx.acceptWebSocket(server);
     const att: Attachment = { role, playerId: role === "player" ? pid : null, token: role === "player" ? token : null };
     server.serializeAttachment(att);
 
@@ -100,6 +141,7 @@ export class Room extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     if (typeof raw !== "string" || raw.length > MAX_MESSAGE_BYTES || !this.game) return;
+    if (raw === "ping") return; // normally answered by the auto-response before reaching here
     let msg: ClientMessage;
     try {
       msg = JSON.parse(raw);
@@ -108,9 +150,6 @@ export class Room extends DurableObject<Env> {
     }
     const att = ws.deserializeAttachment() as Attachment;
     switch (msg.t) {
-      case "ping":
-        this.send(ws, { t: "pong", c: Number(msg.c) || 0, s: Date.now() });
-        return;
       case "react": {
         if (!att.playerId || !REACTIONS.includes(msg.emoji)) return;
         const p = this.game.players[att.playerId];
@@ -147,7 +186,12 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  async webSocketClose(ws: WebSocket) {
+  async webSocketClose(ws: WebSocket, code: number) {
+    try {
+      ws.close(code === 1005 || code === 1006 ? 1000 : code, "bye");
+    } catch {
+      /* already closed */
+    }
     await this.onSocketGone(ws);
   }
 
@@ -166,9 +210,10 @@ export class Room extends DurableObject<Env> {
   }
 
   async alarm() {
-    const now = Date.now();
+    this.alarmAt = null; // this alarm has fired; it is no longer set
     if (!this.game) return;
-    const open = this.ctx.getWebSockets().length;
+    const now = Date.now();
+    const open = this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).length;
     if (now - this.lastActivity >= IDLE_CLEANUP_MS && open === 0) {
       await this.ctx.storage.deleteAll();
       this.game = null;
@@ -179,15 +224,17 @@ export class Room extends DurableObject<Env> {
       const due = nextDeadline(this.game);
       if (due === null || due > Date.now()) break;
       const before = this.game.seq;
-      await this.apply({ type: "tick" });
+      await this.apply({ type: "tick" }, undefined, false);
       if (this.game.seq === before) break;
     }
-    await this.schedule();
+    // If a deadline is still in the past, ticking can't move it: don't re-arm on it.
+    const stuck = (nextDeadline(this.game) ?? Infinity) <= Date.now();
+    await this.schedule(stuck);
   }
 
   // ------------------------------------------------------------ internals
 
-  private async apply(action: Action, ws?: WebSocket) {
+  private async apply(action: Action, ws?: WebSocket, reschedule = true) {
     if (!this.game) return;
     const now = Date.now();
     const prev = this.game;
@@ -197,15 +244,20 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (result.state === prev) return;
+    let historyChanged = false;
     if (UNDOABLE.has(action.type)) {
       this.history.push({ state: prev, at: now });
       if (this.history.length > HISTORY_LIMIT) this.history.shift();
+      historyChanged = true;
     }
-    if (action.type === "start" || action.type === "playAgain" || action.type === "endGame") this.history = [];
+    if ((action.type === "start" || action.type === "playAgain" || action.type === "endGame") && this.history.length) {
+      this.history = [];
+      historyChanged = true;
+    }
     this.game = result.state;
     if (action.type !== "tick" && action.type !== "disconnect") this.lastActivity = now;
-    await this.save();
-    await this.schedule();
+    if (!UNSAVED.has(action.type)) await this.save(historyChanged);
+    if (reschedule) await this.schedule();
     this.broadcastState();
   }
 
@@ -224,24 +276,35 @@ export class Room extends DurableObject<Env> {
     restored.seq = this.game.seq + 1;
     this.game = restored;
     this.lastActivity = Date.now();
-    await this.save();
+    await this.save(true);
     await this.schedule();
     this.broadcastState();
   }
 
-  private async save() {
-    await this.ctx.storage.put({
-      state: this.game,
-      history: this.history,
-      lastActivity: this.lastActivity,
-    });
+  /** One row for the game; the undo history only when it changed. */
+  private async save(historyChanged = false) {
+    if (!this.game) return;
+    const entries: Record<string, unknown> = { room: { game: this.game, lastActivity: this.lastActivity } satisfies Saved };
+    if (historyChanged) entries.history = this.history;
+    await this.ctx.storage.put(entries);
   }
 
-  private async schedule() {
+  /**
+   * Sets the one alarm: the next game deadline, or the idle-cleanup check.
+   * Each setAlarm() is a row written, so it is skipped when the time hasn't changed.
+   */
+  private async schedule(ignoreDeadline = false) {
     if (!this.game) return;
-    const due = nextDeadline(this.game);
-    const cleanup = this.lastActivity + IDLE_CLEANUP_MS;
-    await this.ctx.storage.setAlarm(due !== null ? Math.min(due, cleanup) : cleanup);
+    const now = Date.now();
+    const due = ignoreDeadline ? null : nextDeadline(this.game);
+    let cleanup = this.lastActivity + IDLE_CLEANUP_MS;
+    // A room past its idle time but with screens still open is checked again later,
+    // never "now": an alarm in the past fires immediately and would loop.
+    if (cleanup <= now) cleanup = now + IDLE_CLEANUP_MS;
+    const target = due !== null ? Math.min(due, cleanup) : cleanup;
+    if (target === this.alarmAt) return;
+    this.alarmAt = target;
+    await this.ctx.storage.setAlarm(target);
   }
 
   private send(ws: WebSocket, msg: ServerMessage) {

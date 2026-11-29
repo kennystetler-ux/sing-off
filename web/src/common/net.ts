@@ -1,4 +1,4 @@
-// WebSocket connection to a room, with reconnects and server clock sync.
+// WebSocket connection to a room: one socket, server-pushed state, backoff reconnects, free heartbeats.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ClientMessage, ServerMessage } from "../../../shared/protocol";
 import type { GameView } from "../../../shared/types";
@@ -25,6 +25,19 @@ export interface RoomConn {
   clearError: () => void;
 }
 
+/** Heartbeat: the room's auto-response answers "ping" with "pong" without waking up. */
+const PING_EVERY_MS = 30_000;
+/** No pong within this long after a ping means the connection is dead (a phone that slept, say). */
+const PONG_TIMEOUT_MS = 10_000;
+/** A connection must stay up this long before the retry backoff starts over. */
+const STABLE_AFTER_MS = 10_000;
+/** Reconnect waits 1s, 2s, 4s, ... up to 30s, with jitter so screens don't retry in lockstep. */
+const backoff = (attempt: number) => Math.min(30_000, 1000 * 2 ** attempt) * (0.75 + Math.random() * 0.5);
+
+/**
+ * One WebSocket to a room, kept open. The server pushes the full state on every change and
+ * on every (re)connect; this never polls. See REALTIME-GUIDE.md for the rules it follows.
+ */
 export function useRoom(code: string | null, params: Record<string, string>): RoomConn {
   const [state, setState] = useState<GameView | null>(null);
   const [you, setYou] = useState<string | null>(null);
@@ -34,50 +47,62 @@ export function useRoom(code: string | null, params: Record<string, string>): Ro
   const [fatal, setFatal] = useState<string | null>(null);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
+  /** Server clock minus local clock, estimated from state messages (no extra requests). */
   const offset = useRef(0);
-  const bestRtt = useRef(Infinity);
   const queue = useRef<ClientMessage[]>([]);
   const paramKey = JSON.stringify(params);
 
   useEffect(() => {
     if (!code) return;
     let stopped = false;
-    let retry = 0;
-    let pingTimer: ReturnType<typeof setInterval> | undefined;
+    let attempt = 0;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
+    const live = () => {
+      const ws = wsRef.current;
+      return !!ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN);
+    };
+
     const connect = () => {
+      if (stopped || live()) return; // one socket per screen, never two
+      clearTimeout(retryTimer);
       const proto = location.protocol === "https:" ? "wss" : "ws";
       const qs = new URLSearchParams(JSON.parse(paramKey)).toString();
       const ws = new WebSocket(`${proto}://${location.host}/ws/${code}?${qs}`);
       wsRef.current = ws;
       setStatus("connecting");
+      // Each sample is (server time - local time - one-way delay); the largest is the most accurate.
+      let bestOffset = -Infinity;
+      let pingTimer: ReturnType<typeof setInterval> | undefined;
+      let pongTimer: ReturnType<typeof setTimeout> | undefined;
+      let stableTimer: ReturnType<typeof setTimeout> | undefined;
 
       ws.onopen = () => {
-        retry = 0;
         setStatus("open");
-        bestRtt.current = Infinity;
-        const ping = () => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ t: "ping", c: Date.now() }));
-        ping();
-        setTimeout(ping, 500);
-        setTimeout(ping, 1500);
-        pingTimer = setInterval(ping, 15000);
+        stableTimer = setTimeout(() => { attempt = 0; }, STABLE_AFTER_MS);
+        pingTimer = setInterval(() => {
+          if (ws.readyState !== WebSocket.OPEN) return;
+          ws.send("ping");
+          clearTimeout(pongTimer);
+          pongTimer = setTimeout(() => ws.close(4999, "no pong"), PONG_TIMEOUT_MS);
+        }, PING_EVERY_MS);
         for (const m of queue.current.splice(0)) ws.send(JSON.stringify(m));
       };
       ws.onmessage = (ev) => {
+        if (ev.data === "pong") {
+          clearTimeout(pongTimer);
+          return;
+        }
         const msg = JSON.parse(ev.data) as ServerMessage;
         if (msg.t === "state") {
-          if (bestRtt.current === Infinity) offset.current = msg.serverNow - Date.now();
+          const sample = msg.serverNow - Date.now();
+          if (sample > bestOffset) {
+            bestOffset = sample;
+            offset.current = sample;
+          }
           setState(msg.state);
           setYou(msg.you);
           setCanUndo(msg.canUndo);
-        } else if (msg.t === "pong") {
-          const now = Date.now();
-          const rtt = now - msg.c;
-          if (rtt < bestRtt.current) {
-            bestRtt.current = rtt;
-            offset.current = msg.s + rtt / 2 - now;
-          }
         } else if (msg.t === "error") {
           setError(msg.message);
         } else if (msg.t === "react") {
@@ -92,31 +117,36 @@ export function useRoom(code: string | null, params: Record<string, string>): Ro
       };
       ws.onclose = (ev) => {
         clearInterval(pingTimer);
+        clearTimeout(pongTimer);
+        clearTimeout(stableTimer);
+        if (wsRef.current === ws) wsRef.current = null;
         if (stopped) return;
-        if (ev.code === 1006 || ev.code === 1000 || ev.code === 1001 || ev.code === 1011 || ev.code === 1012) {
-          setStatus("closed");
-          retry++;
-          retryTimer = setTimeout(connect, Math.min(8000, 400 * 2 ** retry));
-        } else {
+        // 4000-4998: the server said stop (room gone, seat taken). Anything else: try again later.
+        if (ev.code >= 4000 && ev.code <= 4998) {
           setStatus("gone");
+          return;
         }
+        setStatus("closed");
+        retryTimer = setTimeout(connect, backoff(attempt++));
       };
     };
 
     connect();
-    const onVisible = () => {
-      if (document.visibilityState === "visible" && wsRef.current?.readyState !== WebSocket.OPEN && !stopped) {
-        clearTimeout(retryTimer);
-        connect();
-      }
+    // Coming back to the tab or the network: reconnect now instead of waiting out the backoff.
+    const wake = () => {
+      if (document.visibilityState !== "visible" || stopped || live()) return;
+      attempt = 0;
+      connect();
     };
-    document.addEventListener("visibilitychange", onVisible);
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
     return () => {
       stopped = true;
-      clearInterval(pingTimer);
       clearTimeout(retryTimer);
-      document.removeEventListener("visibilitychange", onVisible);
-      wsRef.current?.close();
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+      wsRef.current?.close(1000, "leaving");
+      wsRef.current = null;
     };
   }, [code, paramKey]);
 
