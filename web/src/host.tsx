@@ -6,6 +6,7 @@ import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./c
 import { Avatar } from "./common/Avatar";
 import { TimerRing, teamMembers, wordColor, clockNow, verb } from "./common/ui";
 import { sfx, unlockAudio, announce } from "./common/sound";
+import { musicFits, musicPrefs, playMusic, setMusicPrefs } from "./common/music";
 import { layoutTrack, offsetPolyline, toPathD, truncate, type Pt } from "./common/track";
 import { Die3D, THROW_MS } from "./common/Die3D";
 import { Confetti, Graffiti, Stamp, pickCheer, useMoments, type Moment } from "./common/fx";
@@ -61,6 +62,10 @@ function Stage({ code, audioOn, onAudio, onReset }: { code: string; audioOn: boo
   const s = room.state;
   useWakeLock(true);
   useCues(room, audioOn);
+  const music = !!s && room.status !== "gone" && musicFits(s.phase);
+  useEffect(() => { if (audioOn) playMusic(music); }, [audioOn, music]);
+  // Closing the room (or hosting another) shouldn't leave music running.
+  useEffect(() => () => { playMusic(false); }, []);
 
   if (room.status === "gone" || (room.fatal && !s)) {
     return (
@@ -87,8 +92,41 @@ function Stage({ code, audioOn, onAudio, onReset }: { code: string; audioOn: boo
           </div>
         ))}
       </div>
+      {audioOn && <MusicControls />}
       {!audioOn && <div className="conn">Click anywhere on this screen to turn on sound.</div>}
       {room.status !== "open" && <div className="conn">Reconnecting...</div>}
+    </div>
+  );
+}
+
+/** Music on/off and volume, shown when the mouse moves. The M key works any time. */
+function MusicControls() {
+  const [prefs, setPrefs] = useState(musicPrefs);
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const wake = () => { setShown(true); clearTimeout(t); t = setTimeout(() => setShown(false), 3000); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "m" || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      setPrefs(setMusicPrefs({ on: !musicPrefs().on }));
+      wake();
+    };
+    wake();
+    window.addEventListener("pointermove", wake);
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", key);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
+  return (
+    <div className={`music-controls${shown ? "" : " away"}`}>
+      <button aria-pressed={prefs.on} onClick={() => setPrefs(setMusicPrefs({ on: !prefs.on }))}>{prefs.on ? "Music on" : "Music off"}</button>
+      <input type="range" aria-label="Music volume" min={0} max={100} value={Math.round(prefs.volume * 100)}
+        onChange={(e) => setPrefs(setMusicPrefs({ volume: Number(e.target.value) / 100 }))} />
     </div>
   );
 }

@@ -17,6 +17,14 @@ the phones.
   Cloudflare account). Live at https://sing.kennystetler.com. GitHub Actions
   doesn't deploy (no secrets set).
 
+## Music (TV)
+
+- `web/src/common/music.ts` loops the owner's "Boardgame Bounce" (each game has its own
+  track; Wisecrack! has "Buant Boardgame Swing"). It's silent from the moment a word shows
+  until the singing is judged (`musicFits`), so it never plays over a singer.
+- Move the mouse on the TV for Music and volume; M toggles it.
+- No announcer here: the owner wants that only in Wisecrack!.
+
 ## Realtime and cost rules (free plan)
 
 Read `REALTIME-GUIDE.md` before touching `worker/index.ts` or `web/src/common/net.ts`.

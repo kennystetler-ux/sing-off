@@ -1,5 +1,6 @@
 // Synthesized sound cues for the main screen (no audio files needed).
 let ctx: AudioContext | null = null;
+export const audioContext = () => ctx;
 
 /** Must be called from a tap/click so browsers allow audio. */
 export function unlockAudio() {
