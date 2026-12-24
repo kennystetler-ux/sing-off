@@ -26,7 +26,8 @@ function HostApp() {
     setErr(null);
     try {
       const res = await fetch("/api/rooms", { method: "POST" });
-      const data = (await res.json()) as { code?: string; error?: string };
+      const data = (await res.json()) as { code?: string; error?: string; lobby?: string };
+      if (data.lobby) return location.replace(data.lobby);
       if (!res.ok) throw new Error(data.error ?? "Couldn't create a room.");
       sessionStorage.setItem("hostRoom", data.code!);
       history.replaceState(null, "", `/host?room=${data.code}`);

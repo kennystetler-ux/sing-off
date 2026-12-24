@@ -5,7 +5,7 @@
   "description": "A Jackbox-style team singing party game, based on the mechanics of the board game Encore. Runs on Cloudflare Workers + Durable Objects.",
   "type": "module",
   "scripts": {
-    "dev": "vite build && wrangler dev",
+    "dev": "vite build && wrangler dev --var OPEN_HOSTING:1",
     "dev:web": "vite",
     "build": "vite build",
     "deploy": "vite build && wrangler deploy",

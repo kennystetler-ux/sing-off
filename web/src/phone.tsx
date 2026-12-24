@@ -43,7 +43,9 @@ function PhoneApp() {
   const [profile, setProfile] = useState<Profile>(loadProfile);
   const [code, setCode] = useState<string | null>(() => {
     const c = sessionStorage.getItem("singoff:code");
-    return c && isRoomCode(c) ? c : null;
+    // A link to another room beats the room this tab was in.
+    const link = new URLSearchParams(location.search).get("code")?.toUpperCase();
+    return c && isRoomCode(c) && (!link || link === c) ? c : null;
   });
   if (!code) {
     return <JoinScreen profile={profile} onJoin={(c, p) => { saveProfile(p); setProfile(p); sessionStorage.setItem("singoff:code", c); localStorage.setItem("singoff:lastCode", c); setCode(c); }} />;

@@ -45,3 +45,8 @@ The short version:
   close codes 4000-4998 from the server mean "stop retrying".
 - Target: well under 5,000 DO requests per room per 3-hour game night. Measure
   any change to the connection code with the method in the guide.
+
+## Hosting passcode
+
+Opening a room needs the host pass from the lobby at play.kennystetler.com (`worker/lobby.ts` asks it).
+Joining is open to anyone. `npm run dev` leaves hosting open (`OPEN_HOSTING`); never set that on the live site.

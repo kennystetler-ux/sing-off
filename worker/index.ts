@@ -3,8 +3,9 @@ import { DurableObject } from "cloudflare:workers";
 import { createGame, isVip, nextDeadline, reduce, viewFor } from "../shared/engine";
 import { CODE_LETTERS, isRoomCode, REACTIONS, type ClientMessage, type ServerMessage } from "../shared/protocol";
 import type { Action, GameState } from "../shared/types";
+import { refuseHost, type LobbyEnv } from "./lobby";
 
-export interface Env {
+export interface Env extends LobbyEnv {
   ROOMS: DurableObjectNamespace<Room>;
 }
 
@@ -359,6 +360,8 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/rooms" && request.method === "POST") {
+      const refused = await refuseHost(request, env);
+      if (refused) return refused;
       for (let i = 0; i < 8; i++) {
         const code = randomCode();
         if (await roomStub(env, code).init(code)) return json({ code });
