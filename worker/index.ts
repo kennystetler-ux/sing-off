@@ -6,7 +6,6 @@ import type { Action, GameState } from "../shared/types";
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
-  ASSETS: Fetcher;
 }
 
 type Attachment = { role: "host" | "player"; playerId: string | null; token: string | null };
@@ -301,8 +300,11 @@ export class Room extends DurableObject<Env> {
     // A room past its idle time but with screens still open is checked again later,
     // never "now": an alarm in the past fires immediately and would loop.
     if (cleanup <= now) cleanup = now + IDLE_CLEANUP_MS;
-    const target = due !== null ? Math.min(due, cleanup) : cleanup;
-    if (target === this.alarmAt) return;
+    const target = due !== null ? Math.max(now + 50, Math.min(due, cleanup)) : cleanup;
+    // The idle check moves later with every tap. An alarm that's a bit early just looks
+    // again, so it is left alone instead of writing a row per tap.
+    const soonEnough = due === null && this.alarmAt !== null && this.alarmAt > now + IDLE_CLEANUP_MS / 2;
+    if (target === this.alarmAt || soonEnough) return;
     this.alarmAt = target;
     await this.ctx.storage.setAlarm(target);
   }
@@ -379,6 +381,7 @@ export default {
     }
 
     if (url.pathname.startsWith("/api/")) return json({ error: "Not found" }, 404);
-    return env.ASSETS.fetch(request);
+    // Pages and files are served before this Worker runs, so anything else doesn't exist.
+    return new Response("Not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
