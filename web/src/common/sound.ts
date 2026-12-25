@@ -4,8 +4,12 @@ export const audioContext = () => ctx;
 
 /** Must be called from a tap/click so browsers allow audio. */
 export function unlockAudio() {
-  if (!ctx) ctx = new AudioContext();
-  if (ctx.state === "suspended") ctx.resume();
+  if (!ctx) {
+    ctx = new AudioContext();
+    // A sleeping computer or a changed speaker can pause the sound: bring it back on the next chance.
+    for (const ev of ["pointerdown", "keydown", "visibilitychange"]) document.addEventListener(ev, () => { if (!document.hidden) unlockAudio(); });
+  }
+  if (ctx.state !== "running") ctx.resume().catch(() => {});
 }
 
 function tone(freq: number, start: number, dur: number, type: OscillatorType = "square", vol = 0.12, slideTo?: number) {

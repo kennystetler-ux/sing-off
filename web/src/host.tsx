@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObjec
 import { createRoot } from "react-dom/client";
 import QRCode from "qrcode";
 import "./common/style.css";
-import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
+import { ask, useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
+import { Safety } from "./common/Safety";
+import { recall, remember } from "./common/store";
 import { Avatar } from "./common/Avatar";
 import { TimerRing, teamMembers, wordColor, clockNow, verb } from "./common/ui";
 import { sfx, unlockAudio, announce } from "./common/sound";
@@ -14,7 +16,7 @@ import { PACKS } from "../../shared/deck";
 import type { GameView, TeamId } from "../../shared/types";
 
 function HostApp() {
-  const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get("room") ?? sessionStorage.getItem("hostRoom"));
+  const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get("room") ?? recall("hostRoom", "session"));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [audioOn, setAudioOn] = useState(false);
@@ -25,13 +27,12 @@ function HostApp() {
     setBusy(true);
     setErr(null);
     try {
-      const res = await fetch("/api/rooms", { method: "POST" });
-      const data = (await res.json()) as { code?: string; error?: string; lobby?: string };
+      const data = await ask<{ code?: string; error?: string; lobby?: string }>("/api/rooms", { method: "POST" });
       if (data.lobby) return location.replace(data.lobby);
-      if (!res.ok) throw new Error(data.error ?? "Couldn't create a room.");
-      sessionStorage.setItem("hostRoom", data.code!);
+      if (!data.code) throw new Error(data.error ?? "Couldn't create a room.");
+      remember("hostRoom", data.code, "session");
       history.replaceState(null, "", `/host?room=${data.code}`);
-      setCode(data.code!);
+      setCode(data.code);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -54,7 +55,7 @@ function HostApp() {
       </div>
     );
   }
-  return <Stage code={code} audioOn={audioOn} onAudio={() => { unlockAudio(); setAudioOn(true); }} onReset={() => { sessionStorage.removeItem("hostRoom"); history.replaceState(null, "", "/host"); setCode(null); }} />;
+  return <Stage code={code} audioOn={audioOn} onAudio={() => { unlockAudio(); setAudioOn(true); }} onReset={() => { remember("hostRoom", null, "session"); history.replaceState(null, "", "/host"); setCode(null); }} />;
 }
 
 function Stage({ code, audioOn, onAudio, onReset }: { code: string; audioOn: boolean; onAudio: () => void; onReset: () => void }) {
@@ -785,4 +786,4 @@ function useCues(room: RoomConn, audioOn: boolean) {
   }
 }
 
-createRoot(document.getElementById("root")!).render(<HostApp />);
+createRoot(document.getElementById("root")!).render(<Safety><HostApp /></Safety>);

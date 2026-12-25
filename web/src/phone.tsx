@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./common/style.css";
-import { useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
+import { ask, useRoom, useTicker, useWakeLock, secondsLeft, type RoomConn } from "./common/net";
+import { Safety } from "./common/Safety";
+import { recall, remember } from "./common/store";
 import { Avatar } from "./common/Avatar";
 import { Die, teamMembers, wordColor, clockNow, verb } from "./common/ui";
 import { Confetti, Graffiti, Stamp, pickCheer, useMoments } from "./common/fx";
@@ -15,12 +17,12 @@ import { HATS, PLAYER_COLORS, SETTING_LIMITS, WORD_COLORS, type GameView, type H
 interface Profile { name: string; color: string; hat: Hat }
 const loadProfile = (): Profile => {
   try {
-    const p = JSON.parse(localStorage.getItem("singoff:profile") ?? "");
+    const p = JSON.parse(recall("singoff:profile") ?? "");
     if (p?.name) return p;
   } catch { /* first visit */ }
   return { name: "", color: PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)], hat: "party" };
 };
-const saveProfile = (p: Profile) => localStorage.setItem("singoff:profile", JSON.stringify(p));
+const saveProfile = (p: Profile) => remember("singoff:profile", JSON.stringify(p));
 
 function randomId() {
   const a = crypto.getRandomValues(new Uint8Array(16));
@@ -29,11 +31,11 @@ function randomId() {
 function seatFor(code: string): { pid: string; token: string } {
   const key = `singoff:seat:${code}`;
   try {
-    const s = JSON.parse(localStorage.getItem(key) ?? "");
+    const s = JSON.parse(recall(key) ?? "");
     if (s?.pid && s?.token) return s;
   } catch { /* new seat */ }
   const seat = { pid: randomId(), token: randomId() };
-  localStorage.setItem(key, JSON.stringify(seat));
+  remember(key, JSON.stringify(seat));
   return seat;
 }
 
@@ -42,20 +44,20 @@ function seatFor(code: string): { pid: string; token: string } {
 function PhoneApp() {
   const [profile, setProfile] = useState<Profile>(loadProfile);
   const [code, setCode] = useState<string | null>(() => {
-    const c = sessionStorage.getItem("singoff:code");
+    const c = recall("singoff:code", "session");
     // A link to another room beats the room this tab was in.
     const link = new URLSearchParams(location.search).get("code")?.toUpperCase();
     return c && isRoomCode(c) && (!link || link === c) ? c : null;
   });
   if (!code) {
-    return <JoinScreen profile={profile} onJoin={(c, p) => { saveProfile(p); setProfile(p); sessionStorage.setItem("singoff:code", c); localStorage.setItem("singoff:lastCode", c); setCode(c); }} />;
+    return <JoinScreen profile={profile} onJoin={(c, p) => { saveProfile(p); setProfile(p); remember("singoff:code", c, "session"); remember("singoff:lastCode", c); setCode(c); }} />;
   }
-  return <InRoom code={code} profile={profile} setProfile={(p) => { saveProfile(p); setProfile(p); }} onLeave={() => { sessionStorage.removeItem("singoff:code"); setCode(null); }} />;
+  return <InRoom code={code} profile={profile} setProfile={(p) => { saveProfile(p); setProfile(p); }} onLeave={() => { remember("singoff:code", null, "session"); setCode(null); }} />;
 }
 
 function JoinScreen({ profile, onJoin }: { profile: Profile; onJoin: (code: string, p: Profile) => void }) {
   const fromUrl = new URLSearchParams(location.search).get("code")?.toUpperCase() ?? "";
-  const [code, setCode] = useState(fromUrl || localStorage.getItem("singoff:lastCode") || "");
+  const [code, setCode] = useState(fromUrl || recall("singoff:lastCode") || "");
   const [p, setP] = useState(profile);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,8 +69,7 @@ function JoinScreen({ profile, onJoin }: { profile: Profile; onJoin: (code: stri
     setBusy(true);
     setErr(null);
     try {
-      const res = await fetch(`/api/rooms/${c}`);
-      const info = (await res.json()) as { exists: boolean };
+      const info = await ask<{ exists: boolean }>(`/api/rooms/${c}`);
       if (!info.exists) throw new Error("No room with that code. Check the TV.");
       onJoin(c, { ...p, name: p.name.trim().slice(0, 16) });
     } catch (e) {
@@ -135,8 +136,10 @@ function InRoom({ code, profile, setProfile, onLeave }: { code: string; profile:
     if (room.status !== "open") sentJoin.current = false;
   }, [room.status, room.state, room, seat.pid, profile]);
 
+  const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => {
     if (!room.error) return;
+    setRefused(room.error);
     const t = setTimeout(room.clearError, 3500);
     return () => clearTimeout(t);
   }, [room.error, room.clearError]);
@@ -154,7 +157,16 @@ function InRoom({ code, profile, setProfile, onLeave }: { code: string; profile:
   }
   const s = room.state;
   const me = s && room.you ? s.players[room.you] : null;
-  if (!s || !me) return <div className="phone"><h2 className="chunky center pulse" style={{ marginTop: 80 }}>Joining {code}...</h2></div>;
+  if (!s || !me) {
+    // A full room, or no connection: say so, with a way back.
+    const stuck = refused ?? (room.status === "closed" ? "Can't reach the game. Still trying..." : null);
+    return (
+      <div className="phone">
+        <h2 className="chunky center pulse" style={{ marginTop: 80 }}>{stuck ?? `Joining ${code}...`}</h2>
+        {stuck && <button className="btn pink" onClick={onLeave}>Go back</button>}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -711,4 +723,4 @@ function VipSheet({ s, room, act, close }: { s: GameView; room: RoomConn; act: (
   );
 }
 
-createRoot(document.getElementById("root")!).render(<PhoneApp />);
+createRoot(document.getElementById("root")!).render(<Safety><PhoneApp /></Safety>);

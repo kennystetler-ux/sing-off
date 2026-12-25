@@ -24,6 +24,15 @@ const UNSAVED = new Set<Action["type"]>(["connect", "disconnect"]);
 /** Close codes 4000-4999 tell a screen to stop reconnecting. */
 const CLOSE_ROOM_GONE = 4004;
 
+/** If saving fails (the day's free allowance ran out, say), the room is still in memory, so the game goes on. */
+async function kept(write: () => Promise<unknown>): Promise<boolean> {
+  try { await write(); return true; } catch (e) { console.error("Couldn't save the room:", e); return false; }
+}
+/** One bad message, or a bug in one move, must not take the whole room down. */
+function tryMove<T>(move: () => T): T | null {
+  try { return move(); } catch (e) { console.error("A move went wrong:", e); return null; }
+}
+
 const ID_RE = /^[A-Za-z0-9_-]{8,48}$/;
 
 function randomCode(): string {
@@ -148,6 +157,7 @@ export class Room extends DurableObject<Env> {
     } catch {
       return;
     }
+    if (!msg || typeof msg !== "object") return;
     const att = ws.deserializeAttachment() as Attachment;
     switch (msg.t) {
       case "react": {
@@ -163,7 +173,7 @@ export class Room extends DurableObject<Env> {
         if (att.role !== "player" || !att.playerId || !att.token) return;
         if (!this.tokens[att.playerId]) {
           this.tokens[att.playerId] = att.token;
-          await this.ctx.storage.put("tokens", this.tokens);
+          await kept(() => this.ctx.storage.put("tokens", this.tokens));
         }
         await this.apply({ type: "join", playerId: att.playerId, name: msg.name, color: msg.color, hat: msg.hat, team: msg.team }, ws);
         return;
@@ -238,7 +248,7 @@ export class Room extends DurableObject<Env> {
     if (!this.game) return;
     const now = Date.now();
     const prev = this.game;
-    const result = reduce(prev, action, now);
+    const result = tryMove(() => reduce(prev, action, now)) ?? { state: prev, error: "That didn't work. Try again." };
     if (result.error) {
       if (ws) this.send(ws, { t: "error", message: result.error });
       return;
@@ -246,7 +256,8 @@ export class Room extends DurableObject<Env> {
     if (result.state === prev) return;
     let historyChanged = false;
     if (UNDOABLE.has(action.type)) {
-      this.history.push({ state: prev, at: now });
+      // The room's own cards can't change during a game, so they aren't saved again with every step.
+      this.history.push({ state: { ...prev, customCards: [] }, at: now });
       if (this.history.length > HISTORY_LIMIT) this.history.shift();
       historyChanged = true;
     }
@@ -271,6 +282,7 @@ export class Room extends DurableObject<Env> {
     // Keep who is here now; pause so the clock resumes from where it was.
     restored.players = this.game.players;
     restored.vipId = this.game.vipId;
+    restored.customCards = this.game.customCards;
     restored.paused = restored.phase === "lobby" || restored.phase === "gameOver" ? null : { at: entry.at };
     restored.caption = "Undone. The VIP can resume when ready.";
     restored.seq = this.game.seq + 1;
@@ -286,7 +298,7 @@ export class Room extends DurableObject<Env> {
     if (!this.game) return;
     const entries: Record<string, unknown> = { room: { game: this.game, lastActivity: this.lastActivity } satisfies Saved };
     if (historyChanged) entries.history = this.history;
-    await this.ctx.storage.put(entries);
+    await kept(() => this.ctx.storage.put(entries));
   }
 
   /**
@@ -307,7 +319,7 @@ export class Room extends DurableObject<Env> {
     const soonEnough = due === null && this.alarmAt !== null && this.alarmAt > now + IDLE_CLEANUP_MS / 2;
     if (target === this.alarmAt || soonEnough) return;
     this.alarmAt = target;
-    await this.ctx.storage.setAlarm(target);
+    if (!(await kept(() => this.ctx.storage.setAlarm(target)))) this.alarmAt = null;
   }
 
   private send(ws: WebSocket, msg: ServerMessage) {
