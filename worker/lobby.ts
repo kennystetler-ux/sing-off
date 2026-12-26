@@ -22,3 +22,19 @@ export async function refuseHost(request: Request, env: LobbyEnv): Promise<Respo
     return json({ error: "Couldn't check the host passcode. Try again." }, 503);
   }
 }
+
+/** Puts a new room on the lobby's Open Games list, with the city it was opened from. The game goes on either way. */
+export async function listRoom(request: Request, env: LobbyEnv, code: string): Promise<void> {
+  if (env.OPEN_HOSTING === "1") return;
+  const { city, region, country } = (request.cf ?? {}) as { city?: string; region?: string; country?: string };
+  const place = [city, region ?? country].filter((x, i, all) => x && all.indexOf(x) === i).join(", ");
+  try {
+    await env.LOBBY.fetch("https://play.kennystetler.com/api/rooms", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: request.headers.get("cookie") ?? "" },
+      body: JSON.stringify({ game: "reprise", code, place }),
+    });
+  } catch (e) {
+    console.error("Couldn't list the room:", e);
+  }
+}
