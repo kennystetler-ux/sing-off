@@ -38,3 +38,6 @@ export async function listRoom(request: Request, env: LobbyEnv, code: string): P
     console.error("Couldn't list the room:", e);
   }
 }
+
+/** Whether this browser has a host's pass. The lobby checks that it's a real one. */
+export const fromHost = (request: Request) => /(?:^|;\s*)host_pass=/.test(request.headers.get("cookie") ?? "");

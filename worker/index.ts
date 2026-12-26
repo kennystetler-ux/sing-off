@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { createGame, isVip, nextDeadline, reduce, viewFor } from "../shared/engine";
 import { CODE_LETTERS, isRoomCode, REACTIONS, type ClientMessage, type ServerMessage } from "../shared/protocol";
 import type { Action, GameState } from "../shared/types";
-import { listRoom, refuseHost, type LobbyEnv } from "./lobby";
+import { fromHost, listRoom, refuseHost, type LobbyEnv } from "./lobby";
 
 export interface Env extends LobbyEnv {
   ROOMS: DurableObjectNamespace<Room>;
@@ -425,6 +425,8 @@ export default {
     const ws = url.pathname.match(/^\/ws\/([A-Za-z]{4})$/);
     if (ws) {
       const code = ws[1].toUpperCase();
+      // A host's screen coming back puts its room on the lobby's list, in case it isn't there.
+      if (isRoomCode(code) && fromHost(request)) ctx.waitUntil(listRoom(request, env, code));
       if (!isRoomCode(code)) return new Response("Bad room code", { status: 400 });
       return roomStub(env, code).fetch(request);
     }
